@@ -170,7 +170,7 @@
   function readError(e) {
     if (e && (e.name === 'NotFoundError' || e.name === 'NotReadableError' || /could not be found|could not be read/i.test(e.message || '')))
       return 'El navegador no pudo leer los archivos del escaneo. Casi siempre es porque la ruta de la carpeta es demasiado larga para Windows (más de 260 caracteres) ' +
-        'o porque OneDrive aún no ha descargado los archivos. Copia la carpeta del escaneo a una ruta corta (por ejemplo C:\Escaneos) y cárgala desde ahí.';
+        'o porque OneDrive aún no ha descargado los archivos. Copia la carpeta del escaneo a una ruta corta (por ejemplo C:\\Escaneos) y cárgala desde ahí.';
     return e && e.message || String(e);
   }
   async function loadScan(slot, loader, label) {
