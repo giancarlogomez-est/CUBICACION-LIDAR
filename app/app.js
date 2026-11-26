@@ -136,12 +136,26 @@
     });
     ['dragenter', 'dragover'].forEach(t => z.addEventListener(t, e => { e.preventDefault(); z.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(t => z.addEventListener(t, () => z.classList.remove('over')));
+    // Botón: selector de carpetas moderno (File System Access); si no existe, el <input webkitdirectory>
+    z.querySelector('label.btn').addEventListener('click', async ev => {
+      if (typeof window.showDirectoryPicker !== 'function') return;
+      ev.preventDefault();
+      let h; try { h = await window.showDirectoryPicker({ id: 'cubicaje-escaneo', mode: 'read' }); } catch (e) { if (e.name !== 'AbortError') setStatus(readError(e), 'err'); return; }
+      await loadScan(slot, async () => Cubicaje.loadFromFiles(await handleFiles(h)), h.name);
+    });
     z.addEventListener('drop', async e => {
       e.preventDefault();
-      const it = e.dataTransfer.items && e.dataTransfer.items[0];
-      const entry = it && it.webkitGetAsEntry && it.webkitGetAsEntry();
-      if (!entry || !entry.isDirectory) { setStatus('Arrastra la carpeta completa del escaneo (no archivos sueltos).', 'err'); return; }
+      const it = e.dataTransfer.items && e.dataTransfer.items[0]; if (!it) return;
+      // ambas llamadas deben hacerse ya, dentro del evento; después el navegador invalida el elemento arrastrado
+      const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
+      const hp = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
+      if (entry && !entry.isDirectory) { setStatus('Arrastra la carpeta completa del escaneo (no archivos sueltos).', 'err'); return; }
       await loadScan(slot, async () => {
+        // 1) API moderna: funciona al abrir la app con doble clic (file://), donde la antigua falla
+        const h = await hp;
+        if (h && h.kind === 'directory') return Cubicaje.loadFromFiles(await handleFiles(h));
+        if (!entry) throw new Error('Arrastra la carpeta completa del escaneo (no archivos sueltos), o usa "Seleccionar carpeta…".');
+        // 2) respaldo: API antigua de entradas
         let files = await dirFiles(entry);
         if (!files.some(f => f.name.toLowerCase() === 'capture.json')) {
           for (const sub of (await readAll(entry)).filter(x => x.isDirectory)) {
@@ -150,9 +164,25 @@
           }
         }
         return Cubicaje.loadFromFiles(files);
-      }, entry.name);
+      }, entry ? entry.name : 'carpeta');
     });
   });
+  /** Archivos de una carpeta (FileSystemDirectoryHandle); si capture.json está en una subcarpeta, usa esa */
+  async function handleFiles(dir) {
+    const list = async d => {
+      const files = [], subs = [];
+      for await (const [, h] of d.entries()) {
+        if (h.kind === 'directory') subs.push(h);
+        else { try { files.push(await h.getFile()); } catch (e) { /* archivo ilegible: se omite */ } }
+      }
+      return { files, subs };
+    };
+    const has = fs => fs.some(f => f.name.toLowerCase() === 'capture.json');
+    const top = await list(dir);
+    if (has(top.files)) return top.files;
+    for (const sub of top.subs) { const r = await list(sub); if (has(r.files)) return r.files; }
+    return top.files;
+  }
   function readAll(dir) {
     return new Promise((res, rej) => {
       const rd = dir.createReader(), out = [];
@@ -171,6 +201,8 @@
     if (e && (e.name === 'NotFoundError' || e.name === 'NotReadableError' || /could not be found|could not be read/i.test(e.message || '')))
       return 'El navegador no pudo leer los archivos del escaneo. Casi siempre es porque la ruta de la carpeta es demasiado larga para Windows (más de 260 caracteres) ' +
         'o porque OneDrive aún no ha descargado los archivos. Copia la carpeta del escaneo a una ruta corta (por ejemplo C:\\Escaneos) y cárgala desde ahí.';
+    if (e && (e.name === 'EncodingError' || /URI supplied to the API was malformed/i.test(e.message || '')))
+      return 'El navegador no pudo leer la carpeta arrastrada. Usa el botón "Seleccionar carpeta…" y elige la carpeta del escaneo.';
     return e && e.message || String(e);
   }
   async function loadScan(slot, loader, label) {
