@@ -1,0 +1,971 @@
+/* =========================================================================
+   Cubicación LIDAR · interfaz
+   - Volqueta sencilla: un volco (el registro ES el volco, formato de siempre)
+   - Tractomula de doble volco: rec.units = [volco delantero, volco trasero];
+     todo lo geométrico (3D, cortes, desglose, estado, aforo) se muestra para
+     el volco seleccionado y la cubicación final es la suma de los dos.
+   ========================================================================= */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const fmt = (v, d = 2) => (v == null || !isFinite(v)) ? '—' : Number(v).toLocaleString('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const fpct = p => fmt(p, p % 1 ? 1 : 0);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tick = () => new Promise(r => setTimeout(r, 30));
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const sgnPct = d => (d >= 0 ? '+' : '') + fmt(d, 1) + ' %';
+  const U = Registro.units;
+  const UNAME = ['Volco 1 · delantero', 'Volco 2 · trasero'];
+  const MAX_FOTOS = 6;
+
+  /* Estado de la sesión:
+     tipo   = 'volqueta' | 'tractomula'
+     rec    = registro hidratado que se está viendo (nuevo o abierto desde historial)
+     ui     = volco que se está viendo (0 = delantero / único, 1 = trasero)
+     slots  = escaneos cargados en esta sesión (permiten recalcular): [{ cloud, capture, label }]
+     saved  = el registro actual está guardado sin cambios pendientes */
+  const S = { tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], saved: false, photos: [], curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
+  const isTM = () => S.tipo === 'tractomula';
+  const cur = () => { if (!S.rec) return null; const us = U(S.rec); return us[Math.min(S.ui, us.length - 1)]; };
+  const total = () => isTM() ? S.rec.fill : cur().fill;      // llenado del vehículo completo
+  const need = () => isTM() ? 2 : 1;
+
+  function setStatus(msg, kind) { const s = $('status'); s.textContent = msg; s.className = kind || ''; }
+  function opts() {
+    return { planeMode: $('optPlane').value, limitTailgate: $('optTail').checked, deadZone: $('optDead').checked, cell: parseFloat($('optCell').value) };
+  }
+
+  // ================================================================== configuración
+  const CFG_DEF = Object.assign({ org: '', proyecto: '', vigMeses: 12, vigAviso: 30, tolFlex: 3, tolPrev: 2, logo: null }, window.CUBICACION_CONFIG || {});
+  async function loadCfg() {
+    let c = null; try { c = await Registro.setting('config'); } catch (e) { console.error(e); }
+    S.cfg = Object.assign({}, CFG_DEF, c || {}); applyCfg();
+  }
+  function applyCfg() {
+    const c = S.cfg;
+    $('orgName').textContent = c.org || '';
+    const logo = $('logoImg'); logo.style.display = ''; logo.src = c.logo || 'logo.png';
+    $('cOrg').value = c.org || ''; $('cProyecto').value = c.proyecto || ''; $('cVig').value = c.vigMeses; $('cVigAviso').value = c.vigAviso;
+    $('cTolFlex').value = c.tolFlex; $('cTolPrev').value = c.tolPrev; $('cLogoPrev').src = c.logo || 'logo.png';
+  }
+  S.cfg = Object.assign({}, CFG_DEF);
+  $('btnConfSave').addEventListener('click', async () => {
+    const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) && v >= 0 ? v : d; };
+    Object.assign(S.cfg, { org: $('cOrg').value.trim(), proyecto: $('cProyecto').value.trim(), vigMeses: num('cVig', 12), vigAviso: num('cVigAviso', 30),
+      tolFlex: num('cTolFlex', 3), tolPrev: num('cTolPrev', 2) });
+    try { await Registro.setting('config', S.cfg); $('confState').textContent = '✓ Configuración guardada'; $('confState').className = 'savestate ok'; }
+    catch (e) { alert('No se pudo guardar la configuración: ' + e.message); }
+    applyCfg(); if (S.rec) { renderCompare(); renderDetail(); }
+  });
+  $('cLogo').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    S.cfg.logo = await shrinkImage(f, 400, 'image/png'); $('cLogoPrev').src = S.cfg.logo; $('confState').textContent = 'Pulsa "Guardar configuración" para aplicar el logo'; $('confState').className = 'savestate';
+  });
+  $('cLogoDel').addEventListener('click', () => { S.cfg.logo = null; $('cLogoPrev').src = 'logo.png'; });
+
+  /** Vigencia de una cubicación según su fecha */
+  function vigOf(fecha) {
+    const m = S.cfg.vigMeses; if (!m || !fecha) return { state: 'none', text: '—' };
+    const exp = new Date(String(fecha).slice(0, 10) + 'T12:00:00'); exp.setMonth(exp.getMonth() + m);
+    const days = Math.ceil((exp - Date.now()) / 864e5);
+    const state = days < 0 ? 'exp' : days <= S.cfg.vigAviso ? 'soon' : 'ok';
+    return { state, exp, days, text: state === 'exp' ? 'Vencida' : state === 'soon' ? `Vence en ${days} d` : 'Vigente' };
+  }
+
+  // ================================================================== pestañas
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => showPage(t.dataset.page)));
+  function showPage(id) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === id));
+    document.querySelectorAll('main.page').forEach(p => p.classList.toggle('hidden', p.id !== id));
+    if (id === 'pHist') renderHist();
+    if (id === 'pNueva' && viewer) { viewer.draw(); if (S.rec && S.shown === S.rec) redraw2D(); }
+    window.scrollTo(0, 0);
+  }
+
+  // ================================================================== tipo de vehículo
+  function setTipo(t) {
+    S.tipo = t; const tm = t === 'tractomula', one = $('optDual').value === 'one';
+    $('segTipo').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tipo === t));
+    document.querySelectorAll('.only-tm').forEach(e => e.classList.toggle('hidden', !tm));
+    document.querySelector('.guide-tm').classList.toggle('hidden', !tm);
+    $('dualMode').classList.toggle('hidden', !tm);
+    document.querySelector('.dropz[data-slot="1"]').classList.toggle('hidden', !tm || one);
+    $('drops').classList.toggle('two', tm && !one);
+    $('dropTitle0').textContent = !tm ? '' : one ? 'Escaneo con los dos volcos' : 'Volco 1 · delantero (junto al cabezote)';
+    $('lblPlaca').textContent = tm ? 'Placa del cabezote *' : 'Placa *';
+    $('trainBox').classList.toggle('hidden', !tm);
+    $('unitTbl').classList.toggle('hidden', !tm);
+    $('finalLabel').textContent = tm ? 'Cubicación final · suma de los dos volcos' : 'Cubicación final';
+    updateDropStates();
+  }
+  function clearSession() {
+    S.rec = null; S.slots = [null, null]; S.ui = 0; S.saved = false; S.prev = null;
+    $('resultCard').classList.add('hidden'); $('condCard').classList.add('hidden');
+    $('btnRecalc').disabled = true; $('dupWarn').innerHTML = ''; setStatus('');
+    setPhotos([]); updateDropStates();
+  }
+  const okDiscard = msg => !S.rec || S.saved || confirm('Hay una cubicación sin guardar. ' + msg);
+  $('segTipo').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.tipo === S.tipo || !okDiscard('¿Cambiar de tipo de vehículo de todas formas?')) return;
+    clearSession(); setTipo(b.dataset.tipo);
+  }));
+  $('optDual').addEventListener('change', () => {
+    if (!okDiscard('¿Cambiar la forma de carga de todas formas?')) { $('optDual').value = $('optDual').value === 'one' ? 'two' : 'one'; return; }
+    clearSession(); setTipo(S.tipo);
+  });
+  function updateDropStates() {
+    document.querySelectorAll('.dropz').forEach(z => {
+      const s = S.slots[+z.dataset.slot], el = z.querySelector('.dropstate');
+      const one = isTM() && $('optDual').value === 'one' && S.slots[1];
+      el.textContent = !s ? '' : one ? `✓ ${s.label} · 2 volcos separados (${(S.slots[0].cloud.count + S.slots[1].cloud.count).toLocaleString('es-CO')} puntos)`
+        : `✓ ${s.label} · ${s.cloud.count.toLocaleString('es-CO')} puntos`;
+      z.classList.toggle('loaded', !!s);
+    });
+  }
+
+  // ================================================================== carga del escaneo
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', e => e.preventDefault());
+  document.querySelectorAll('.dropz').forEach(z => {
+    const slot = +z.dataset.slot, inp = z.querySelector('input[type=file]');
+    inp.addEventListener('change', async ev => {
+      const files = ev.target.files; if (!files || !files.length) return;
+      const folder = (files[0].webkitRelativePath || '').split('/')[0] || 'carpeta';
+      await loadScan(slot, () => Cubicaje.loadFromFiles(files), folder);
+      ev.target.value = '';
+    });
+    ['dragenter', 'dragover'].forEach(t => z.addEventListener(t, e => { e.preventDefault(); z.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(t => z.addEventListener(t, () => z.classList.remove('over')));
+    z.addEventListener('drop', async e => {
+      e.preventDefault();
+      const it = e.dataTransfer.items && e.dataTransfer.items[0];
+      const entry = it && it.webkitGetAsEntry && it.webkitGetAsEntry();
+      if (!entry || !entry.isDirectory) { setStatus('Arrastra la carpeta completa del escaneo (no archivos sueltos).', 'err'); return; }
+      await loadScan(slot, async () => {
+        let files = await dirFiles(entry);
+        if (!files.some(f => f.name.toLowerCase() === 'capture.json')) {
+          for (const sub of (await readAll(entry)).filter(x => x.isDirectory)) {
+            const f2 = await dirFiles(sub);
+            if (f2.some(f => f.name.toLowerCase() === 'capture.json')) { files = f2; break; }
+          }
+        }
+        return Cubicaje.loadFromFiles(files);
+      }, entry.name);
+    });
+  });
+  function readAll(dir) {
+    return new Promise((res, rej) => {
+      const rd = dir.createReader(), out = [];
+      const step = () => rd.readEntries(b => { if (!b.length) res(out); else { out.push(...b); step(); } }, rej);
+      step();
+    });
+  }
+  async function dirFiles(dir) {
+    const ents = (await readAll(dir)).filter(x => x.isFile);
+    return Promise.all(ents.map(en => new Promise((res, rej) => en.file(res, rej))));
+  }
+
+  async function loadScan(slot, loader, label) {
+    if (!okDiscard('¿Cargar otro escaneo de todas formas?')) return;
+    setStatus('Leyendo ' + label + '…', 'busy'); await tick();
+    let data;
+    try { data = await loader(); } catch (e) { console.error(e); setStatus(e.message, 'err'); return; }
+    const first = !isTM() || $('optDual').value === 'one' || !S.slots.some(Boolean);
+    S.rec = null; S.ui = 0; S.splitPending = false;
+    if (!isTM()) S.slots = [{ cloud: data.cloud, capture: data.capture, label }, null];
+    else if ($('optDual').value === 'one') {
+      setStatus('Separando los dos volcos…', 'busy'); await tick();
+      try {
+        const sp = Cubicaje.splitDual(data.cloud);
+        S.slots = sp.parts.map(c => ({ cloud: c, capture: data.capture, label }));
+        S.splitPending = true; S.splitGap = sp.gap;
+      } catch (e) { console.error(e); S.slots = [null, null]; updateDropStates(); setStatus(e.message, 'err'); return; }
+    } else S.slots[slot] = { cloud: data.cloud, capture: data.capture, label };
+    if (first) resetForm(data.capture);
+    updateDropStates();
+    if (S.slots.filter(Boolean).length < need()) {
+      $('resultCard').classList.add('hidden'); $('condCard').classList.add('hidden');
+      setStatus(`Escaneo del ${UNAME[slot].toLowerCase()} cargado. Falta cargar el del ${UNAME[1 - slot].toLowerCase()}.`); return;
+    }
+    await analyzeCurrent();
+    checkDuplicates();
+  }
+  // pruebas con servidor local: cubicajeCargarUrl('/ruta/escaneo', 0|1)
+  window.cubicajeCargarUrl = async function (url, slot) {
+    await loadScan(slot || 0, () => Cubicaje.loadFromUrl(url), url.replace(/\/$/, '').split('/').pop());
+    return S.rec && S.rec.summary.volume;
+  };
+
+  const sameScans = (rec, slots) => rec && U(rec).length === slots.length && U(rec).every((u, i) => u.scan.id === slots[i].capture.id);
+  async function analyzeCurrent() {
+    let slots = S.slots.filter(Boolean); if (slots.length < need()) return;
+    slots = slots.slice(0, need());
+    const t0 = performance.now(), n = slots.reduce((a, s) => a + s.cloud.count, 0);
+    try {
+      let results = [];
+      for (let i = 0; i < slots.length; i++) {
+        setStatus(`Calculando ${isTM() ? UNAME[i].toLowerCase() + ' · ' : ''}${slots[i].cloud.count.toLocaleString('es-CO')} puntos…`, 'busy'); await tick();
+        results.push(Cubicaje.analyze(slots[i].cloud, opts()));
+      }
+      if (S.splitPending) {      // un solo escaneo: el volco delantero es el que queda hacia el frente (cabezote)
+        if (!Cubicaje.frontFirst(results[0], results[1])) { results.reverse(); slots.reverse(); S.slots = slots.slice(); }
+        S.splitPending = false;
+      }
+      const keep = sameScans(S.rec, slots) ? S.rec : null;
+      const pcts = keep ? U(keep).map(u => u.fill ? u.fill.pct : null) : [];
+      const units = results.map((r, i) => Registro.buildUnit(r, slots[i].cloud, slots[i].capture));
+      results = null;
+      const rec = isTM() ? Registro.buildDual(units, readForm()) : Object.assign(Registro.build0(readForm()), units[0]);
+      if (keep) { rec.id = keep.id; rec.createdAt = keep.createdAt; }
+      U(rec).forEach((u, i) => { if (pcts[i] != null) u.fill = { pct: pcts[i] }; });   // al recalcular se conserva el % asignado
+      rec.photos = S.photos.slice(); rec.photo = S.photos[0] || null;
+      S.rec = Registro.hydrate(rec);
+    } catch (e) { console.error(e); setStatus('Error en el cálculo: ' + e.message, 'err'); return; }
+    S.saved = false;
+    const rem = U(S.rec).reduce((a, u) => a + u.summary.removedPoints, 0);
+    setStatus(`Listo en ${((performance.now() - t0) / 1000).toFixed(1)} s · ${slots.map(s => s.label).filter((v, i, a) => a.indexOf(v) === i).join(' + ')} · ${n.toLocaleString('es-CO')} puntos (${rem.toLocaleString('es-CO')} fuera del volco eliminados).`, '');
+    $('btnRecalc').disabled = false;
+    showRecord();
+  }
+  $('btnRecalc').addEventListener('click', () => analyzeCurrent());
+  ['optPlane', 'optTail', 'optCell', 'optDead'].forEach(id => $(id).addEventListener('change', () => { if (S.slots.filter(Boolean).length >= need()) analyzeCurrent(); }));
+
+  // ================================================================== control de duplicados y de placa
+  const normPlaca = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const fmtDate = s => { if (!s) return '—'; const d = s.length === 10 ? new Date(s + 'T12:00:00') : new Date(s); return d.toLocaleDateString('es-CO'); };
+  const tipoOf = h => h.tipo || 'volqueta';
+  const scanIdsOf = h => h.scanIds || (h.scan ? [h.scan.id] : []);
+  const manualOf = (form, i) => (i ? form.volManual2 : form.volManual) || null;
+  const manualTotal = (form, tipo) => tipo === 'tractomula' ? (form.volManual && form.volManual2 ? form.volManual + form.volManual2 : null) : (form.volManual || null);
+  const diffCls = d => d == null ? '' : Math.abs(d) <= S.cfg.tolFlex ? 'diff-ok' : 'diff-bad';
+
+  async function checkDuplicates() {
+    const box = $('dupWarn'); box.innerHTML = '';
+    if (!S.rec) return;
+    const ids = U(S.rec).map(u => u.scan.id);
+    const same = (await safeList()).filter(h => h.id !== S.rec.id && scanIdsOf(h).some(id => ids.includes(id)));
+    if (same.length) {
+      const h = same[0];
+      box.innerHTML = `<div class="alert warn">⚠ Este escaneo ya fue cubicado el ${fmtDate(h.form.fecha || h.createdAt)} (placa ${esc(h.form.placa)}, cubicación final ${fmt(h.finalVolume ?? h.volume)} m³).
+        <button class="small" data-open="${h.id}">Abrir registro guardado</button></div>`;
+      box.querySelector('[data-open]').onclick = () => openRecord(h.id);
+    }
+    updatePlacaInfo();
+  }
+  async function updatePlacaInfo() {
+    const p = normPlaca($('fPlaca').value), box = $('placaInfo'); box.innerHTML = ''; S.prev = null;
+    if (p) {
+      const prev = (await safeList()).filter(h => normPlaca(h.form.placa) === p && (!S.rec || h.id !== S.rec.id));
+      if (!prev.length) box.innerHTML = `<div class="alert ok">Placa ${esc(p)}: primera cubicación registrada.</div>`;
+      else {
+        const last = prev[0], v = vigOf(last.form.fecha || last.createdAt);
+        S.prev = prev.find(h => tipoOf(h) === S.tipo) || null;
+        box.innerHTML = `<div class="alert info">La placa <b>${esc(p)}</b> tiene ${prev.length} cubicación(es) previa(s). Última: ${fmtDate(last.form.fecha || last.createdAt)} · ${fmt(last.finalVolume ?? last.volume)} m³ (${fmt(last.fillPct ?? 100, 0)} %) · estado ${esc(last.rating)}${v.state !== 'none' ? ' · ' + v.text.toLowerCase() : ''}.
+          <button class="small" data-open="${last.id}">Ver</button></div>`;
+        box.querySelector('[data-open]').onclick = () => openRecord(last.id);
+      }
+    }
+    if (S.rec) renderDetail();
+  }
+
+  // ================================================================== formulario
+  const FIELDS = { placa: 'fPlaca', placaRemolque: 'fPlacaRem', fecha: 'fFecha', empresa: 'fEmpresa', conductor: 'fConductor', cc: 'fCC', inspector: 'fInspector',
+    largo: 'fLargo', ancho: 'fAncho', alto: 'fAlto', volManual: 'fVolManual', largo2: 'fLargo2', ancho2: 'fAncho2', alto2: 'fAlto2', volManual2: 'fVolManual2',
+    material: 'fMaterial', densidad: 'fDensidad', cargaMax: 'fCargaMax', obs: 'fObs' };
+  const NUMS = ['largo', 'ancho', 'alto', 'volManual', 'largo2', 'ancho2', 'alto2', 'volManual2', 'densidad', 'cargaMax'];
+  // densidades sueltas indicativas (t/m³); se pueden corregir en el campo
+  const MATERIALES = [['', null], ['Excavación común (suelta)', 1.5], ['Recebo / subbase granular', 1.8], ['Base granular', 1.9], ['Arena', 1.6],
+    ['Grava / triturado', 1.6], ['Mezcla asfáltica (suelta)', 2.1], ['Fresado de pavimento (RAP)', 1.7], ['Escombros / RCD', 1.4],
+    ['Concreto demolido', 1.6], ['Tierra negra / descapote', 1.2], ['Otro', null]];
+  $('fMaterial').innerHTML = MATERIALES.map(([n]) => `<option value="${esc(n)}">${n ? esc(n) : '— sin especificar —'}</option>`).join('');
+  $('fMaterial').addEventListener('change', () => {
+    const m = MATERIALES.find(x => x[0] === $('fMaterial').value);
+    if (m && m[1]) $('fDensidad').value = m[1]; if (m && !m[0]) $('fDensidad').value = '';
+    formChanged();
+  });
+  function readForm() {
+    const f = {}; for (const [k, id] of Object.entries(FIELDS)) f[k] = $(id).value.trim();
+    f.placa = f.placa.toUpperCase(); f.placaRemolque = f.placaRemolque.toUpperCase();
+    NUMS.forEach(k => { const v = parseFloat(f[k]); f[k] = f[k] === '' || !isFinite(v) ? null : v; });
+    if (!isTM()) { delete f.placaRemolque; ['largo2', 'ancho2', 'alto2', 'volManual2'].forEach(k => delete f[k]); }
+    return f;
+  }
+  function writeForm(f) {
+    const sel = $('fMaterial');
+    if (f.material && ![...sel.options].some(o => o.value === f.material)) sel.add(new Option(f.material, f.material));
+    for (const [k, id] of Object.entries(FIELDS)) $(id).value = f[k] ?? '';
+  }
+  function resetForm(capture) {
+    const name = (capture && capture.name || '').toUpperCase();
+    const keep = { inspector: $('fInspector').value, material: $('fMaterial').value, densidad: $('fDensidad').value };
+    writeForm(Object.assign(keep, isTM() ? { placaRemolque: name.replace(/[-_ ][12]$/, '') } : { placa: name }, { fecha: today() }));
+    touched = [false, false]; setPhotos([]);
+  }
+  let touched = [false, false];     // el usuario escribió el volumen manual (no recalcular L × A × H)
+  [['fLargo', 'fAncho', 'fAlto', 'fVolManual'], ['fLargo2', 'fAncho2', 'fAlto2', 'fVolManual2']].forEach((ids, i) => {
+    ids.slice(0, 3).forEach(id => $(id).addEventListener('input', () => {
+      const [l, a, h] = ids.slice(0, 3).map(x => parseFloat($(x).value));
+      if (l && a && h && !touched[i]) $(ids[3]).value = (l * a * h).toFixed(2);
+      formChanged();
+    }));
+    $(ids[3]).addEventListener('input', () => { touched[i] = $(ids[3]).value !== ''; });
+  });
+  Object.values(FIELDS).forEach(id => $(id).addEventListener('input', formChanged));
+  $('fPlaca').addEventListener('change', updatePlacaInfo);
+  function formChanged() {
+    if (!S.rec) return;
+    S.rec.form = readForm(); markDirty(); renderCompare(); renderHeader(); renderDetail();
+  }
+  function markDirty() { S.saved = false; renderSaveState(); }
+  function renderSaveState() {
+    const el = $('saveState');
+    el.textContent = S.saved ? '✓ Guardado en historial' : (S.rec ? 'Sin guardar' : '');
+    el.className = 'savestate' + (S.saved ? ' ok' : '');
+    $('btnSave').textContent = S.saved ? 'Guardado ✓' : 'Guardar cubicación';
+  }
+
+  // fotos (hasta 6; la primera es la principal del reporte)
+  $('fFoto').addEventListener('change', async e => {
+    const files = [...(e.target.files || [])]; e.target.value = '';
+    for (const f of files) { if (S.photos.length >= MAX_FOTOS) { alert(`Máximo ${MAX_FOTOS} fotos por cubicación.`); break; } try { S.photos.push(await shrinkImage(f, 1600)); } catch (err) { console.error(err); } }
+    setPhotos(S.photos, true);
+  });
+  function setPhotos(list, dirty) {
+    S.photos = list;
+    $('fotos').innerHTML = list.map((u, i) => `<span class="foto"><img src="${u}" alt="Foto ${i + 1}"><button title="Quitar foto" data-i="${i}">×</button></span>`).join('');
+    $('fotos').querySelectorAll('button').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.i, 1); setPhotos(S.photos, true); });
+    if (S.rec) { S.rec.photos = list.slice(); S.rec.photo = list[0] || null; if (dirty) markDirty(); }
+  }
+  function shrinkImage(file, maxSide, type) {
+    return new Promise((res, rej) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        res(type ? c.toDataURL(type) : c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = rej; img.src = url;
+    });
+  }
+
+  // ================================================================== guardar / abrir
+  $('btnSave').addEventListener('click', async () => {
+    if (!S.rec) return;
+    const f = readForm();
+    if (!f.placa) { alert(`Escribe la placa ${isTM() ? 'del cabezote' : 'de la volqueta'} antes de guardar.`); $('fPlaca').focus(); return; }
+    // permiso de la carpeta de respaldo: se pide de inmediato (requiere el clic del usuario)
+    const folder = await Registro.getFolder();
+    const folderOk = folder ? await Registro.folderReady(folder, true).catch(() => false) : false;
+    S.rec.form = f; S.rec.tipo = S.tipo; S.rec.photos = S.photos.slice(); S.rec.photo = S.photos[0] || null; S.rec.savedAt = new Date().toISOString();
+    Registro.aggregate(S.rec);
+    try {
+      if (viewer) S.rec.thumb = viewer.snapshot(320);   // miniatura con el llenado asignado
+      await Registro.save(S.rec);
+      S.saved = true; renderSaveState(); refreshCount(); refreshDatalists(); checkDuplicates();
+    } catch (e) { console.error(e); alert('No se pudo guardar en el navegador: ' + e.message); return; }
+    if (folderOk) {
+      try {
+        await Registro.backupToFolder(folder, S.rec, buildCsv(await safeList()));
+        $('saveState').textContent = `✓ Guardado en historial y en la carpeta "${folder.name}"`;
+      } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo escribir en la carpeta de respaldo: ' + e.message); }
+    } else {
+      $('saveState').innerHTML = '✓ Guardado en historial · <b style="color:#b35900">sin carpeta de respaldo</b>';
+    }
+  });
+
+  async function openRecord(id) {
+    if (S.rec && S.rec.id !== id && !okDiscard('¿Abrir el registro de todas formas?')) return;
+    const rec = await Registro.get(id); if (!rec) { alert('No se encontró el registro.'); return; }
+    S.slots = [null, null]; S.rec = null; setTipo(rec.tipo);
+    S.rec = rec; S.ui = 0; S.saved = true;
+    writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice());
+    const o = U(rec)[0].opts;
+    $('optPlane').value = o.planeMode; $('optTail').checked = !!o.limitTailgate; $('optDead').checked = o.deadZone !== false; $('optCell').value = String(o.cell);
+    const ps = U(rec).map(u => u.fill ? u.fill.pct : 100);
+    $('fillBoth').checked = ps.every(p => Math.abs(p - ps[0]) < 0.05);
+    $('btnRecalc').disabled = true; $('dupWarn').innerHTML = '';
+    setStatus(`Registro guardado de ${rec.form.placa || rec.scan.name} (escaneo ${U(rec).map(u => u.scan.name).join(' + ')}). Para cambiar el criterio vuelve a cargar la carpeta.`);
+    showPage('pNueva');
+    showRecord();
+    updatePlacaInfo();
+  }
+
+  // ================================================================== visores 3D
+  let viewer = null;
+  try { viewer = new Visor3D($('cv3d')); } catch (e) { console.error(e); }
+  if (viewer) viewer.onLabel = pos => {
+    const el = $('v3dead');
+    if (!pos) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden'); el.style.left = pos[0] + 'px'; el.style.top = pos[1] + 'px';
+  };
+  const segActive = (seg, btn) => seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+  $('segView').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    segActive($('segView'), b); if (!viewer) return;
+    b.dataset.view === 'home' ? viewer.home() : viewer.preset(b.dataset.view);
+  }));
+  $('segColor').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    segActive($('segColor'), b); if (viewer) { viewer.opt.colorMode = +b.dataset.color; viewer.draw(); }
+  }));
+  // Visor 3D independiente para golpes y deformaciones (sección Estado del volco)
+  let viewerCond = null;
+  try {
+    viewerCond = new Visor3D($('cvCond3d'));
+    Object.assign(viewerCond.opt, { points: true, fill: false, colorMode: 2, size: 2.5 });
+    viewerCond.showDead = false;
+  } catch (e) { console.error(e); }
+  $('segView2').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    segActive($('segView2'), b); if (!viewerCond) return;
+    b.dataset.view === 'home' ? viewerCond.home() : viewerCond.preset(b.dataset.view);
+  }));
+  $('vSize2').addEventListener('input', () => { if (viewerCond) { viewerCond.opt.size = +$('vSize2').value; viewerCond.draw(); } });
+  ['tPts', 'tFill'].forEach(id => $(id).addEventListener('click', () => {
+    $(id).classList.toggle('active'); if (!viewer) return;
+    viewer.opt.points = $('tPts').classList.contains('active'); viewer.opt.fill = $('tFill').classList.contains('active'); viewer.draw();
+  }));
+  ['vSize', 'vAlpha'].forEach(id => $(id).addEventListener('input', () => {
+    if (!viewer) return; viewer.opt.size = +$('vSize').value; viewer.opt.fillAlpha = +$('vAlpha').value; viewer.draw();
+  }));
+
+  // ================================================================== mostrar registro
+  const G = Graficos({ $, fmt, esc, unit: cur, fillFor: p => fillFor(p, S.ui) });
+  function redraw2D() { G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); drawTrain(); }
+
+  function showRecord() {
+    const rec = S.rec;
+    $('resultCard').classList.remove('hidden'); $('condCard').classList.remove('hidden');
+    S.curves = U(rec).map(u => Cubicaje.fillCurve(u.calc, 200)); aforoCache = {};
+    U(rec).forEach((u, i) => { u.fill = fillFor(u.fill && u.fill.pct != null ? u.fill.pct : 100, i); });
+    Registro.aggregate(rec);
+    selectUnit(Math.min(S.ui, U(rec).length - 1));
+    S.shown = rec;
+    renderSaveState();
+  }
+  /** Muestra un volco: 3D, cortes, desglose, detalle, estado y aforo */
+  function selectUnit(i) {
+    S.ui = i; const u = cur();
+    segActive($('segUnit'), $('segUnit').querySelector(`[data-unit="${i}"]`));
+    $('unitHead').textContent = isTM() ? UNAME[i] : 'Capacidad y descuentos';
+    $('condUnit').textContent = isTM() ? '· ' + UNAME[i] : '';
+    $('fillTitle').textContent = 'Porcentaje de llenado asignado' + (isTM() ? ' · ' + UNAME[i].toLowerCase() : '');
+    renderHeader(); renderCompare(); renderBreakdown(); renderDetail();
+    if (viewer) { viewer.setData(u); segActive($('segView'), $('segView').querySelector('[data-view=home]')); }
+    syncFill();
+    G.drawPlan(); G.drawLong(); G.drawCross();
+    G.renderCondition();
+    if (viewerCond) { viewerCond.setData(u); segActive($('segView2'), $('segView2').querySelector('[data-view=home]')); }
+    renderAforo();
+  }
+  $('segUnit').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (S.rec && isTM()) selectUnit(+b.dataset.unit); }));
+
+  function renderHeader() {
+    const rec = S.rec, f = rec.form, us = U(rec);
+    $('plateLine').textContent = (f.placa || rec.scan.name || '—') + (isTM() && f.placaRemolque ? ' / tráiler ' + f.placaRemolque : '') + (f.empresa ? ' · ' + f.empresa : '');
+    const names = us.map(u => u.scan.name).filter((v, i, a) => a.indexOf(v) === i).join(' + ');
+    $('metaLine').textContent = [isTM() ? 'Tractomula · doble volco' : '', f.conductor ? `Conductor: ${f.conductor}${f.cc ? ' (C.C. ' + f.cc + ')' : ''}` : '',
+      'Escaneo ' + names + ' · ' + (rec.scan.date ? new Date(rec.scan.date).toLocaleString('es-CO') : ''), rec.scan.location].filter(Boolean).join(' · ');
+    renderFinal();
+  }
+  function renderCompare() {
+    const v = cur().summary.volume, m = manualOf(S.rec.form, S.ui);
+    const d = m ? (v - m) / m * 100 : null;
+    $('cmpBox').innerHTML = `<div class="cmp"><div><span>Capacidad LiDAR</span><b>${fmt(v)}</b></div><div><span>Flexómetro</span><b>${m ? fmt(m) : '—'}</b></div>
+      <div><span>Diferencia</span><b class="${diffCls(d)}">${d == null ? '—' : sgnPct(d)}</b></div></div>`;
+  }
+  function renderBreakdown() {
+    const b = cur().summary.breakdown, v = cur().summary.volume;
+    const sgn = x => `<span class="${x >= 0 ? 'pos' : 'neg'}">${x >= 0 ? '+' : '−'} ${fmt(Math.abs(x))} m³</span>`;
+    const rows = [
+      `<tr class="base"><td>Caja rectangular<span class="sub">${fmt(b.boxLength)} × ${fmt(b.boxWidth)} × ${fmt(b.boxHeight)} m</span></td><td>${fmt(b.boxVolume)} m³</td></tr>`,
+      `<tr><td>Paredes abombadas<span class="sub">espacio fuera de la línea de medida del borde</span></td><td>${sgn(b.bulge)}</td></tr>`,
+      `<tr><td>Esquinas redondeadas<span class="sub">curva piso-paredes y compuerta</span></td><td>${sgn(b.corners)}</td></tr>`,
+      `<tr><td>Volumen muerto: cajón del pistón<span class="sub">bloque frontal excluido del llenado</span></td><td>${sgn(b.dead || 0)}</td></tr>`,
+      `<tr><td>Curva frontal<span class="sub">transición piso-frente</span></td><td>${sgn(b.front)}</td></tr>`,
+      `<tr><td>Irregularidades del piso<span class="sub">abolladuras, refuerzos, residuos</span></td><td>${sgn(b.floor)}</td></tr>`,
+    ];
+    if (Math.abs(b.other) >= 0.005) rows.push(`<tr><td>Ajuste numérico</td><td>${sgn(b.other)}</td></tr>`);
+    rows.push(`<tr class="total"><td>Volumen real (a ras)</td><td>${fmt(v)} m³</td></tr>`);
+    $('bdTable').innerHTML = rows.join('');
+  }
+  /** Avisos de calidad de un volco: valores fuera de lo normal indican un escaneo incompleto */
+  function unitWarns(u, i) {
+    const s = u.summary, warns = [], out = (v, a, b) => !(v >= a && v <= b), tm = isTM(), tag = tm ? UNAME[i] + ': ' : '';
+    if (s.holePct > 5) warns.push(`${tag}el ${fmt(s.holePct, 1)} % del fondo no tiene puntos y fue interpolado. Re-escanea cubriendo todo el piso.`);
+    if (s.rimInliers < 0.6 * s.rimSamples) warns.push(`${tag}el borde superior de las paredes no es uniforme o no se escaneó completo; revisa el corte longitudinal.`);
+    if (out(s.length, 2.5, tm ? 11 : 9)) warns.push(`${tag}largo interno inusual (${fmt(s.length)} m). Verifica que el escaneo incluya compuerta y frente.`);
+    if (out(s.widthMid, 1.7, 2.8)) warns.push(`${tag}ancho interno inusual (${fmt(s.widthMid)} m). Verifica que se escanearon ambas paredes laterales.`);
+    if (out(s.depthCenter, 0.5, 2.3)) warns.push(`${tag}profundidad inusual (${fmt(s.depthCenter)} m). Verifica que se vea el borde superior de las paredes.`);
+    if (out(s.volume, 4, 40)) warns.push(`${tag}volumen fuera del rango esperado para un volco (${fmt(s.volume)} m³).`);
+    if (Math.abs(s.pitchDeg) > 8 || Math.abs(s.rollDeg) > 8) warns.push(`${tag}el vehículo está muy inclinado; ubícalo en terreno más plano.`);
+    if (s.removedPoints > 0.25 * s.points) warns.push(`${tag}más del 25 % de los puntos quedó fuera del volco: el escaneo incluye mucho entorno. Escanea solo el interior.`);
+    if (!tm && !(s.breakdown.dead < 0)) warns.push('No se detectó cajón del pistón. Si la volqueta lo tiene, verifica que el escaneo cubra bien el frente; si no lo tiene, ignora este aviso.');
+    const m = manualOf(S.rec.form, i);
+    if (m && Math.abs(s.volume - m) / m * 100 > 2.5 * S.cfg.tolFlex) warns.push(`${tag}la diferencia con el flexómetro supera el ${fmt(2.5 * S.cfg.tolFlex, 0)} %. Revisa las medidas manuales o re-escanea.`);
+    return warns;
+  }
+  function renderDetail() {
+    const u = cur(), s = u.summary, o = u.opts, rec = S.rec;
+    const kv = [
+      ['Largo interno', fmt(s.length) + ' m'], ['Ancho interno (centro)', fmt(s.widthMid) + ' m'],
+      ['Profundidad en el centro', fmt(s.depthCenter) + ' m'], ['Profundidad media', fmt(s.meanDepth) + ' m'],
+      ['Área útil en planta', fmt(s.area) + ' m²'],
+      ['Criterio', (o.planeMode === 'rim' ? 'Paralelo al borde' : 'Horizontal') + (o.limitTailgate ? ' · limitado a compuerta' : '')],
+      ['Compuerta vs. borde lateral', s.tailDrop > 0 ? `${fmt(s.tailDrop * 100, 1)} cm más baja` : `${fmt(-s.tailDrop * 100, 1)} cm más alta`],
+      ['Inclinación long. / lateral', `${fmt(s.pitchDeg, 1)}° / ${fmt(s.rollDeg, 1)}°`],
+      ['Zona sin datos (interpolada)', fmt(s.holePct, 1) + ' %'],
+      ['Ajuste del borde', `${s.rimInliers}/${s.rimSamples} · ${fmt(s.rimRms * 1000, 0)} mm`],
+      ['Puntos', `${s.points.toLocaleString('es-CO')} (${s.removedPoints.toLocaleString('es-CO')} fuera del volco)`],
+    ];
+    const warns = U(rec).flatMap(unitWarns);
+    // variación de la capacidad a ras frente a la cubicación anterior de la misma placa
+    if (S.prev && S.prev.volume) {
+      const d = (rec.summary.volume - S.prev.volume) / S.prev.volume * 100;
+      kv.push(['Capacidad vs. cubicación anterior', `${sgnPct(d)} (${fmt(S.prev.volume)} m³ el ${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`]);
+      if (Math.abs(d) > S.cfg.tolPrev) warns.push(`La capacidad a ras cambió ${sgnPct(d)} frente a la cubicación anterior de esta placa (${fmt(S.prev.volume)} m³). Verifica si el volco fue modificado (realces, reparaciones) o repite el escaneo.`);
+    }
+    const v = vigOf(rec.form.fecha);
+    if (v.state !== 'none') kv.push(['Vigente hasta', v.exp.toLocaleDateString('es-CO')]);
+    $('kv').innerHTML = kv.map(([k, x]) => `<div>${k}</div><div>${x}</div>`).join('');
+    $('warns').innerHTML = warns.map(w => `<div class="warnbox">${esc(w)}</div>`).join('');
+  }
+
+  // ================================================================== simulación de llenado
+  // La CUBICACIÓN FINAL = capacidad a ras × % de llenado asignado (por volco; en tractomula se suman).
+  // Se guarda en el registro (fill) y es la que va al historial, CSV y reporte.
+  let fillRaf = 0, fillPending = 0;
+  function fillFor(pct, i) {
+    const cv = S.curves[i], u = U(S.rec)[i]; pct = Math.max(0, Math.min(100, pct));
+    const volume = pct / 100 * cv.total, height = cv.heightForVolume(volume), toRim = cv.Hc - height;
+    // volumen muerto del cajón que queda bajo este nivel → se resta del volumen bruto
+    const dead = pct <= 0 ? 0 : Cubicaje.deadAtDrop(u.calc, pct >= 99.95 ? 0 : toRim);
+    return { pct, volume, height, toRim, capacity: cv.total, dead, gross: volume + dead };
+  }
+  function applyFill(pct, src) {
+    if (!S.rec || !S.curves.length) return;
+    const both = isTM() && $('fillBoth').checked;
+    U(S.rec).forEach((u, i) => { if (i === S.ui || both) u.fill = fillFor(pct, i); });
+    Registro.aggregate(S.rec);
+    syncFill(src); markDirty();
+  }
+  function syncFill(src) {
+    const rec = S.rec, F = cur().fill;
+    if (src !== 'range') $('fillPct').value = F.pct;
+    if (src !== 'pct') $('fillPctNum').value = +F.pct.toFixed(1);
+    if (src !== 'm3') $('fillM3').value = F.volume.toFixed(2);
+    $('fillInfo').innerHTML = `bruto ${fmt(F.gross)} m³ <b style="color:#c62828">− muerto ${fmt(F.dead)} m³</b> = <b>${fmt(F.volume)} m³</b> · material a ${fmt(F.height)} m · ${F.toRim > 0.005 ? 'faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde' : 'a ras del borde'}`;
+    $('v3dead').innerHTML = `Volumen muerto − ${fmt(F.dead)} m³<br><small>cajón del gato bajo el nivel</small>`;
+    const full = F.pct >= 99.95, name = (rec.form.placa || rec.scan.name) + (isTM() ? ' · ' + UNAME[S.ui].toLowerCase() : '');
+    $('v3label').innerHTML = `${fmt(F.volume)} m³ <span style="font-weight:500;font-size:16px">${full ? 'lleno a ras (100 %)' : `de ${fmt(F.capacity)} m³ (${fpct(F.pct)} %)`}</span>` +
+      `<small>${esc(name)} · material a ${fmt(F.height)} m de altura</small>`;
+    renderFinal(); markAforo();
+    fillPending = full ? 0 : F.toRim;
+    if (!fillRaf) fillRaf = requestAnimationFrame(() => { fillRaf = 0; if (viewer && S.rec) viewer.setLevel(fillPending); G.drawDead(); drawTrain(); });
+  }
+  function renderFinal() {
+    const rec = S.rec, u = cur(), F = u.fill, s = u.summary; if (!F) return;
+    const T = total() || F;
+    $('volBig').innerHTML = fmt(T.volume) + ' <small>m³</small>';
+    $('volSub').textContent = isTM()
+      ? `${fpct(T.pct)} % de llenado sobre ${fmt(rec.summary.volume)} m³ de capacidad a ras (2 volcos)`
+      : `${fpct(F.pct)} % de llenado asignado · material a ${fmt(F.height)} m de altura`;
+    if (isTM()) $('unitTbl').innerHTML = '<tr><th></th><th>A ras</th><th>Llenado</th><th>Final</th></tr>' +
+      U(rec).map((x, i) => `<tr class="${i === S.ui ? 'sel' : ''}"><td>${UNAME[i]}</td><td>${fmt(x.summary.volume)}</td><td>${fpct(x.fill.pct)} %</td><td><b>${fmt(x.fill.volume)}</b></td></tr>`).join('') +
+      `<tr class="tot"><td>Total tráiler</td><td>${fmt(rec.summary.volume)}</td><td>${fpct(T.pct)} %</td><td><b>${fmt(T.volume)} m³</b></td></tr>`;
+    $('deadCalc').innerHTML = `
+      <div class="deadcalc">
+        <div><span>Volumen bruto hasta el nivel</span><b>${fmt(F.gross)} m³</b></div>
+        <div class="dm"><span>− Volumen muerto (cajón del gato) bajo el nivel</span><b>− ${fmt(F.dead)} m³</b></div>
+        <div class="tot"><span>= ${isTM() ? 'Cubicación del volco' : 'Cubicación final'} (${fpct(F.pct)} %)</span><b>${fmt(F.volume)} m³</b></div>
+      </div>`;
+    $('capKv').innerHTML = [['Capacidad a ras (100 %)', fmt(s.volume) + ' m³'], ['Volumen muerto total del cajón', fmt(-(s.breakdown.dead || 0)) + ' m³'],
+      ['Altura del material (centro)', fmt(F.height) + ' m'], ['Distancia al borde', fmt(F.toRim * 100, 0) + ' cm']]
+      .map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
+    $('pesoBox').innerHTML = pesoHtml(rec.form, T.volume, rec.summary.volume);
+  }
+  /** Peso estimado de la carga = cubicación final × densidad suelta del material */
+  function pesoInfo(f, vol, cap) {
+    if (!f.densidad) return null;
+    const t = vol * f.densidad, r = { t, capT: cap * f.densidad };
+    if (f.cargaMax) { r.over = t - f.cargaMax; r.maxVol = f.cargaMax / f.densidad; r.maxPct = cap ? 100 * r.maxVol / cap : 0; }
+    return r;
+  }
+  function pesoHtml(f, vol, cap) {
+    const p = pesoInfo(f, vol, cap); if (!p) return '';
+    let h = `<div class="peso${p.over > 0 ? ' over' : ''}"><div><span>Peso estimado de la carga</span><b>${fmt(p.t, 1)} t</b></div>
+      <small>${esc(f.material || 'material')} · ${fmt(f.densidad)} t/m³ suelto · a ras serían ${fmt(p.capT, 1)} t</small>`;
+    if (f.cargaMax) h += `<small>${p.over > 0 ? `⚠ Supera la carga máxima (${fmt(f.cargaMax, 1)} t) en ${fmt(p.over, 1)} t.` : `Dentro de la carga máxima (${fmt(f.cargaMax, 1)} t).`}
+      La carga máxima equivale a ${fmt(p.maxVol)} m³ (${fmt(Math.min(999, p.maxPct), 0)} % de la capacidad a ras).</small>`;
+    return h + '</div>';
+  }
+  $('fillPct').addEventListener('input', e => applyFill(+e.target.value, 'range'));
+  $('fillPctNum').addEventListener('input', e => { const v = parseFloat(e.target.value); if (isFinite(v)) applyFill(v, 'pct'); });
+  $('fillM3').addEventListener('input', e => {
+    if (!S.rec) return;
+    const v = parseFloat(e.target.value); if (!isFinite(v)) return;
+    applyFill(v / S.curves[S.ui].total * 100, 'm3');
+  });
+  $('fillBoth').addEventListener('change', () => { if (S.rec && $('fillBoth').checked) applyFill(cur().fill.pct); });
+
+  // ================================================================== esquema del tráiler (tractomula)
+  let trainHits = [];
+  function drawTrain() {
+    if (!S.rec || !isTM()) return;
+    const us = U(S.rec), cv = $('cvTrain'), { ctx, w, h } = G.setupCanvas(cv);
+    const GAP = 0.5, CAB = 2.6, lens = us.map(u => u.summary.length), deps = us.map(u => u.summary.depthCenter);
+    const tot = lens[0] + lens[1] + GAP + 0.9 + CAB, sc = Math.min((w - 40) / tot, (h - 74) / Math.max(...deps, 2.2));
+    const base = h - 40, x0 = (w - tot * sc) / 2; trainHits = [];
+    ctx.font = '600 12px Segoe UI';
+    // chasis, ruedas y cabezote (frente a la derecha)
+    ctx.fillStyle = '#39434d'; ctx.fillRect(x0, base, (lens[0] + lens[1] + GAP + 0.6) * sc, 6);
+    const wheel = x => { ctx.beginPath(); ctx.arc(x, base + 17, 11, 0, 7); ctx.fillStyle = '#1d242b'; ctx.fill(); ctx.beginPath(); ctx.arc(x, base + 17, 4, 0, 7); ctx.fillStyle = '#9aa5ad'; ctx.fill(); };
+    const xc = x0 + (lens[0] + lens[1] + GAP + 0.9) * sc;
+    ctx.fillStyle = '#5b6b78'; ctx.beginPath(); ctx.roundRect(xc, base - 1.9 * sc, CAB * sc, 1.9 * sc + 6, 8); ctx.fill();
+    ctx.fillStyle = '#cfe3f3'; ctx.fillRect(xc + CAB * sc * 0.45, base - 1.7 * sc, CAB * sc * 0.45, 0.75 * sc);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText('CABEZOTE', xc + CAB * sc / 2, base - 0.35 * sc);
+    [xc + 0.5 * sc, xc + (CAB - 0.5) * sc].forEach(wheel);
+    // volcos: el trasero (2) a la izquierda, el delantero (1) junto al cabezote
+    let x = x0;
+    for (const i of [1, 0]) {
+      const u = us[i], L = lens[i] * sc, H = deps[i] * sc, F = u.fill, sel = i === S.ui;
+      const fh = Math.max(0, Math.min(1, F.height / deps[i])) * H;
+      ctx.fillStyle = '#eef1ef'; ctx.fillRect(x, base - H, L, H);
+      ctx.fillStyle = F.pct >= 99.95 ? 'rgba(41,128,255,.55)' : '#cc8f40'; ctx.fillRect(x, base - fh, L, fh);
+      ctx.lineWidth = sel ? 3.5 : 1.5; ctx.strokeStyle = sel ? '#2f9a41' : '#39434d';
+      ctx.beginPath(); ctx.moveTo(x, base - H); ctx.lineTo(x, base); ctx.lineTo(x + L, base); ctx.lineTo(x + L, base - H - 0.15 * sc); ctx.stroke();
+      ctx.fillStyle = '#1b2420'; ctx.textAlign = 'center';
+      ctx.font = '700 12px Segoe UI'; ctx.fillText(UNAME[i].toUpperCase(), x + L / 2, base - H - 22);
+      ctx.font = '12px Segoe UI'; ctx.fillStyle = '#64706a'; ctx.fillText(`a ras ${fmt(u.summary.volume)} m³ · ${fmt(lens[i])} m`, x + L / 2, base - H - 7);
+      ctx.font = '800 15px Segoe UI'; ctx.fillStyle = fh > 30 ? '#fff' : '#1b2420';
+      ctx.fillText(`${fmt(F.volume)} m³ (${fpct(F.pct)} %)`, x + L / 2, fh > 30 ? base - fh / 2 + 5 : base - fh - 8);
+      [x + L * 0.25, x + L * 0.75].forEach(wheel);
+      trainHits.push({ i, x0: x, x1: x + L }); x += L + GAP * sc;
+    }
+    ctx.textAlign = 'left';
+  }
+  $('cvTrain').addEventListener('click', e => {
+    const r = $('cvTrain').getBoundingClientRect(), x = e.clientX - r.left, hit = trainHits.find(t => x >= t.x0 && x <= t.x1);
+    if (hit && hit.i !== S.ui) selectUnit(hit.i);
+  });
+  window.addEventListener('resize', () => { if (S.rec && S.shown === S.rec) drawTrain(); });
+
+  // ================================================================== tabla de aforo
+  let aforoCache = {};
+  function aforoRows(i, step) {
+    const k = i + '|' + step;
+    return aforoCache[k] || (aforoCache[k] = Cubicaje.aforo(U(S.rec)[i].calc, step));
+  }
+  function renderAforo() {
+    const rows = aforoRows(S.ui, parseFloat($('aforoStep').value));
+    $('aforoTable').innerHTML = `<thead><tr><th class="num">Distancia del borde al material (cm)</th><th class="num">Altura del material (m)</th><th class="num">Volumen (m³)</th><th class="num">% de la capacidad</th></tr></thead><tbody>` +
+      rows.map(r => `<tr><td class="num">${fmt(r.toRim * 100, 0)}</td><td class="num">${fmt(r.height)}</td><td class="num"><b>${fmt(r.volume)}</b></td><td class="num">${fmt(r.pct, 1)} %</td></tr>`).join('') + '</tbody>';
+    markAforo();
+  }
+  function markAforo() {
+    const trs = $('aforoTable').querySelectorAll('tbody tr'); if (!trs.length || !S.rec) return;
+    const k = Math.min(trs.length - 1, Math.max(0, Math.round(cur().fill.toRim / parseFloat($('aforoStep').value))));
+    trs.forEach((t, i) => t.classList.toggle('sel', i === k));
+  }
+  $('aforoStep').addEventListener('change', () => { if (S.rec) renderAforo(); });
+  $('btnAforoCsv').addEventListener('click', () => {
+    if (!S.rec) return;
+    const step = parseFloat($('aforoStep').value), n = v => v.toFixed(3).replace('.', ',');
+    const lines = [['placa', 'volco', 'distancia_borde_cm', 'altura_material_m', 'volumen_m3', 'pct_capacidad']];
+    U(S.rec).forEach((u, i) => aforoRows(i, step).forEach(r => lines.push([S.rec.form.placa || u.scan.name, isTM() ? i + 1 : 1, (r.toRim * 100).toFixed(0), n(r.height), n(r.volume), r.pct.toFixed(1).replace('.', ',')])));
+    Registro.download(new Blob(['﻿' + lines.map(l => l.join(';')).join('\r\n')], { type: 'text/csv' }), `aforo_${normPlaca(S.rec.form.placa) || 'volco'}_${today()}.csv`);
+  });
+
+  // ================================================================== historial
+  async function safeList() { try { S.hist = await Registro.list(); } catch (e) { console.error(e); S.hist = []; } return S.hist; }
+  async function refreshCount() { $('histCount').textContent = (await safeList()).length; }
+  async function refreshDatalists() {
+    const h = S.hist.length ? S.hist : await safeList();
+    const fill = (id, key) => $(id).innerHTML = [...new Set(h.map(x => x.form[key]).filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
+    fill('lstEmpresas', 'empresa'); fill('lstConductores', 'conductor'); fill('lstInspectores', 'inspector');
+  }
+  const hDate = h => String(h.form.fecha || h.createdAt).slice(0, 10);
+  /** Datos derivados por registro: diferencia con flexómetro, vigencia, variación frente a la anterior y si es la última de su placa */
+  function enrich(all) {
+    const groups = new Map();
+    for (const h of all) { const k = tipoOf(h) + '|' + normPlaca(h.form.placa); (groups.get(k) || groups.set(k, []).get(k)).push(h); }
+    const out = new Map();
+    for (const g of groups.values()) {
+      g.sort((a, b) => hDate(a).localeCompare(hDate(b)) || a.createdAt.localeCompare(b.createdAt));
+      g.forEach((h, i) => {
+        const m = manualTotal(h.form, tipoOf(h)), p = i ? g[i - 1] : null;
+        out.set(h.id, { diff: m ? (h.volume - m) / m * 100 : null, manual: m, vig: vigOf(hDate(h)), last: i === g.length - 1,
+          prevDiff: p && p.volume ? (h.volume - p.volume) / p.volume * 100 : null });
+      });
+    }
+    return out;
+  }
+  async function renderHist() {
+    const all = await safeList(), q = $('hSearch').value.trim().toLowerCase(), E = enrich(all);
+    const fT = $('hTipo').value, fE = $('hEstado').value, fV = $('hVig').value, fL = $('hLast').checked;
+    const rows = all.filter(h => (!q || [h.form.placa, h.form.placaRemolque, h.form.empresa, h.form.conductor, h.form.cc, h.scan.name].some(v => String(v || '').toLowerCase().includes(q)))
+      && (!fT || tipoOf(h) === fT) && (!fE || h.rating === fE) && (!fV || E.get(h.id).vig.state === fV) && (!fL || E.get(h.id).last));
+    const val = { tipo: h => tipoOf(h), placa: h => normPlaca(h.form.placa), fecha: h => hDate(h) + h.createdAt, empresa: h => String(h.form.empresa || '').toLowerCase(),
+      final: h => h.finalVolume ?? h.volume, cap: h => h.volume, rating: h => ['Bueno', 'Regular', 'Con daños'].indexOf(h.rating), vig: h => E.get(h.id).vig.days ?? 1e9 }[S.sort.key];
+    rows.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * S.sort.dir; });
+    document.querySelectorAll('#histTable th[data-sort]').forEach(th => th.dataset.dir = th.dataset.sort === S.sort.key ? (S.sort.dir > 0 ? 'asc' : 'desc') : '');
+    // indicadores (sobre todo el historial)
+    const lasts = all.filter(h => E.get(h.id).last), nT = lasts.filter(h => tipoOf(h) === 'tractomula').length;
+    const diffs = all.map(h => E.get(h.id).diff).filter(d => d != null), avgDiff = diffs.length ? diffs.reduce((a, b) => a + b, 0) / diffs.length : null;
+    const exp = lasts.filter(h => E.get(h.id).vig.state === 'exp').length, soon = lasts.filter(h => E.get(h.id).vig.state === 'soon').length;
+    $('kpis').innerHTML = [[all.length, 'cubicaciones'], [lasts.length, `vehículos · ${lasts.length - nT} volquetas, ${nT} tractomulas`],
+      [fmt(lasts.reduce((a, h) => a + h.volume, 0), 1) + ' m³', 'capacidad a ras de la flota'],
+      [avgDiff == null ? '—' : sgnPct(avgDiff), 'dif. promedio vs flexómetro'], [lasts.filter(h => h.rating === 'Con daños').length, 'vehículos con daños en el volco'],
+      [`${exp} / ${soon}`, 'cubicaciones vencidas / por vencer']]
+      .map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+    $('histBody').innerHTML = rows.map(h => {
+      const e = E.get(h.id), cls = h.rating === 'Con daños' ? 'daños' : h.rating, tm = tipoOf(h) === 'tractomula';
+      const pd = e.prevDiff;
+      return `<tr class="${S.rec && S.rec.id === h.id ? 'sel' : ''}">
+        <td>${h.thumb ? `<img class="thumb" src="${h.thumb}" alt="">` : ''}</td>
+        <td><span class="tipochip ${tm ? 'tm' : ''}">${tm ? 'Tractomula' : 'Volqueta'}</span></td>
+        <td><b>${esc(h.form.placa)}</b>${tm && h.form.placaRemolque ? `<small class="sub2">tráiler ${esc(h.form.placaRemolque)}</small>` : ''}</td><td>${fmtDate(h.form.fecha || h.createdAt)}</td><td>${esc(h.form.empresa)}</td>
+        <td>${esc(h.form.conductor)}${h.form.cc ? `<small class="sub2">C.C. ${esc(h.form.cc)}</small>` : ''}</td>
+        <td class="num"><b>${fmt(h.finalVolume ?? h.volume)}</b>${tm && h.units ? `<small class="sub2">${h.units.map(u => fmt(u.finalVolume)).join(' + ')}</small>` : ''}</td><td class="num">${fmt(h.fillPct ?? 100, 1)} %</td>
+        <td class="num">${fmt(h.volume)}</td><td class="num">${e.manual ? fmt(e.manual) : '—'}</td>
+        <td class="num ${diffCls(e.diff)}">${e.diff == null ? '—' : sgnPct(e.diff)}</td>
+        <td class="num ${pd == null ? '' : Math.abs(pd) <= S.cfg.tolPrev ? 'diff-ok' : 'diff-bad'}">${pd == null ? '—' : sgnPct(pd)}</td>
+        <td><span class="chip ${cls}">${esc(h.rating)}</span></td>
+        <td>${e.vig.state === 'none' ? '—' : `<span class="vig ${e.vig.state}" title="Vigente hasta ${e.vig.exp.toLocaleDateString('es-CO')}">${e.vig.text}</span>`}</td>
+        <td style="white-space:nowrap"><button class="small primary" data-open="${h.id}">Abrir 3D</button> <button class="small" data-dl="${h.id}" title="Descargar archivo .cubicaje">Descargar</button> <button class="small danger" data-del="${h.id}">Eliminar</button></td></tr>`;
+    }).join('') || `<tr><td colspan="15" style="color:var(--muted);padding:18px">${all.length ? 'Sin resultados para la búsqueda o los filtros.' : 'Aún no hay cubicaciones guardadas.'}</td></tr>`;
+    $('histBody').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openRecord(b.dataset.open));
+    $('histBody').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      const h = all.find(x => x.id === b.dataset.del);
+      if (!confirm(`¿Eliminar definitivamente la cubicación de ${h.form.placa} (${fmtDate(h.form.fecha || h.createdAt)})? No se puede deshacer.`)) return;
+      const folder = await Registro.getFolder();
+      const folderOk = folder ? await Registro.folderReady(folder, true).catch(() => false) : false;
+      await Registro.remove(h.id);
+      if (folderOk) {
+        try { await Registro.removeFromFolder(folder, h.id); await Registro.backupToFolder(folder, null, buildCsv(await safeList())); } catch (e) { console.error(e); }
+      }
+      if (S.rec && S.rec.id === h.id) { S.saved = false; renderSaveState(); }
+      renderHist(); refreshCount();
+    });
+    $('histBody').querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
+      const rec = await Registro.get(b.dataset.dl);
+      Registro.download(await Registro.toFileBlob(rec), Registro.fileName(rec));
+    });
+    $('histCount').textContent = all.length;
+    renderBackup();
+  }
+  ['hSearch', 'hTipo', 'hEstado', 'hVig', 'hLast'].forEach(id => $(id).addEventListener('input', renderHist));
+  document.querySelectorAll('#histTable th[data-sort]').forEach(th => th.addEventListener('click', () => {
+    S.sort = { key: th.dataset.sort, dir: S.sort.key === th.dataset.sort ? -S.sort.dir : 1 }; renderHist();
+  }));
+  $('btnCsv').addEventListener('click', async () => {
+    const h = await safeList(); if (!h.length) { alert('No hay registros para exportar.'); return; }
+    Registro.download(new Blob(['﻿' + buildCsv(h)], { type: 'text/csv' }), `cubicaciones_lidar_${today()}.csv`);
+  });
+  function buildCsv(h) {
+    const head = ['tipo', 'placa', 'placa_remolque', 'fecha', 'vigente_hasta', 'empresa', 'conductor', 'cc', 'cubicado_por', 'cubicacion_final_m3', 'llenado_asignado_%', 'altura_material_m',
+      'capacidad_a_ras_m3', 'caja_LxAxH_m3', 'volumen_muerto_m3',
+      'volco1_a_ras_m3', 'volco1_final_m3', 'volco2_a_ras_m3', 'volco2_final_m3',
+      'largo_manual_m', 'ancho_manual_m', 'alto_manual_m', 'volumen_manual_m3', 'largo2_manual_m', 'ancho2_manual_m', 'alto2_manual_m', 'volumen2_manual_m3', 'dif_%', 'var_vs_anterior_%',
+      'largo_lidar_m', 'ancho_lidar_m', 'prof_media_m', 'material', 'densidad_t_m3', 'peso_estimado_t', 'carga_maxima_t',
+      'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones'];
+    const n3 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(3).replace('.', ',');
+    const n1 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(1).replace('.', ',');
+    const E = enrich(h);
+    const rows = h.map(e => {
+      const f = e.form, x = E.get(e.id), us = e.units || [{ volume: e.volume, finalVolume: e.finalVolume ?? e.volume, scan: e.scan.name }], fin = e.finalVolume ?? e.volume;
+      return [tipoOf(e), f.placa, f.placaRemolque, f.fecha, x.vig.exp ? x.vig.exp.toISOString().slice(0, 10) : '', f.empresa, f.conductor, f.cc, f.inspector, n3(fin), n1(e.fillPct ?? 100),
+        n3(e.fillHeight), n3(e.volume), n3(e.box), n3(-(e.dead || 0)),
+        n3(us[0].volume), n3(us[0].finalVolume), n3(us[1] && us[1].volume), n3(us[1] && us[1].finalVolume),
+        n3(f.largo), n3(f.ancho), n3(f.alto), n3(f.volManual), n3(f.largo2), n3(f.ancho2), n3(f.alto2), n3(f.volManual2), n1(x.diff), n1(x.prevDiff),
+        n3(e.length), n3(e.width), n3(e.depth), f.material, n3(f.densidad), f.densidad ? n3(fin * f.densidad) : '', n3(f.cargaMax),
+        e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs];
+    });
+    return [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  }
+
+  // ================================================================== respaldo
+  async function renderBackup() {
+    const box = $('backupState'), h = await Registro.getFolder();
+    if (!Registro.folderSupported()) {
+      box.innerHTML = '<div class="alert warn">Este navegador no permite carpeta de respaldo automática. Usa Edge o Chrome, o descarga cada registro con "Descargar".</div>';
+      $('btnFolder').disabled = true; $('btnBackupAll').disabled = true; $('btnImportFolder').disabled = true; return;
+    }
+    if (!h) {
+      box.innerHTML = '<div class="alert warn">⚠ <b>No hay carpeta de respaldo configurada.</b> Los registros solo están en este navegador; si se borran sus datos, se pierden. Configura una carpeta (por ejemplo en OneDrive o una carpeta compartida).</div>';
+    } else {
+      const ok = await Registro.folderReady(h, false).catch(() => false);
+      box.innerHTML = ok
+        ? `<div class="alert ok">✓ Carpeta de respaldo: <b>${esc(h.name)}</b>. Cada cubicación guardada se copia automáticamente en <code>${esc(h.name)}/registros</code> y se actualiza <code>historial_cubicaciones.csv</code>.</div>`
+        : `<div class="alert info">Carpeta de respaldo: <b>${esc(h.name)}</b>. El navegador pedirá confirmar el permiso la próxima vez que guardes.</div>`;
+    }
+  }
+  $('btnFolder').addEventListener('click', async () => {
+    try {
+      const h = await Registro.chooseFolder();
+      const n = (await safeList()).length;
+      if (n && confirm(`Carpeta "${h.name}" configurada. ¿Copiar ahora los ${n} registros existentes a esa carpeta?`)) await backupAll(h);
+    } catch (e) { if (e.name !== 'AbortError') alert('No se pudo configurar la carpeta: ' + e.message); }
+    renderBackup();
+  });
+  async function backupAll(h) {
+    if (!h) { h = await Registro.getFolder(); if (!h) { alert('Primero configura la carpeta de respaldo.'); return; } }
+    if (!await Registro.folderReady(h, true)) { alert('Sin permiso para escribir en la carpeta.'); return; }
+    const all = await safeList(), csv = buildCsv(all); let k = 0;
+    for (const m of all) {
+      $('backupState').innerHTML = `<div class="alert info">Copiando registros… ${++k}/${all.length}</div>`;
+      const rec = await Registro.get(m.id); await Registro.backupToFolder(h, rec, k === all.length ? csv : null);
+    }
+    if (!all.length) await Registro.backupToFolder(h, null, csv).catch(() => { });
+    alert(`Respaldo completo: ${all.length} registro(s) en "${h.name}".`);
+    renderBackup();
+  }
+  $('btnBackupAll').addEventListener('click', () => backupAll().catch(e => alert('Error en el respaldo: ' + e.message)));
+  $('btnImport').addEventListener('click', () => $('fImport').click());
+  $('fImport').addEventListener('change', async e => {
+    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+    await doImport(files);
+  });
+  $('btnImportFolder').addEventListener('click', async () => {
+    try {
+      const h = await Registro.getFolder() || await Registro.chooseFolder();
+      if (!await Registro.folderReady(h, true)) return;
+      await doImport(await Registro.readFolderFiles(h));
+    } catch (e) { if (e.name !== 'AbortError') alert('No se pudo leer la carpeta: ' + e.message); }
+  });
+  async function doImport(files) {
+    $('backupState').innerHTML = `<div class="alert info">Importando ${files.length} archivo(s)…</div>`;
+    const r = await Registro.importFiles(files);
+    alert(`Importación terminada: ${r.nuevos} nuevo(s), ${r.actualizados} actualizado(s), ${files.length - r.nuevos - r.actualizados - r.errores.length} ya existían.` +
+      (r.errores.length ? `\n\nErrores:\n${r.errores.join('\n')}` : ''));
+    renderHist(); refreshCount(); refreshDatalists(); renderBackup();
+  }
+
+  // ================================================================== reporte
+  /** Captura de un visor con una configuración temporal (vista, nube, material, color) y la restaura */
+  function snapshotWith(v, cfg, maxW) {
+    if (!v || !v.nPts) return '';
+    const st = JSON.parse(JSON.stringify(v.state)), op = Object.assign({}, v.opt), drop = v.drop, sd = v.showDead;
+    try {
+      if (cfg.view) { v.home(); if (cfg.view !== 'home') v.preset(cfg.view); }
+      Object.assign(v.opt, cfg.opt || {});
+      if (cfg.showDead != null) v.showDead = cfg.showDead;
+      if (cfg.drop != null) v._buildFill(cfg.drop);
+      return v.snapshot(maxW);
+    } finally {
+      Object.assign(v.state, st); v.state.target = st.target.slice(); Object.assign(v.opt, op); v.showDead = sd;
+      v._buildFill(drop); v.draw();
+    }
+  }
+  const tr = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+  /** Secciones del reporte para un volco (deja ese volco seleccionado en pantalla mientras captura) */
+  function unitReport(i, f) {
+    selectUnit(i);
+    const u = cur(), s = u.summary, b = s.breakdown, c = u.condition, F = u.fill, tm = isTM();
+    const fullDrop = F.pct >= 99.95 ? 0 : F.toRim;
+    // 1) volco solo (nube, color real) · 2) volco con el llenado asignado · 3) golpes y deformaciones
+    const imgVolco = snapshotWith(viewer, { view: 'home', opt: { points: true, fill: false, colorMode: 0, size: 2 } }, 900);
+    const imgFill = snapshotWith(viewer, { view: 'home', opt: { points: true, fill: true, colorMode: 0, fillAlpha: 1 }, drop: fullDrop }, 900);
+    const imgGolpes = snapshotWith(viewerCond, { view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
+    G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition();
+    const png = id => $(id).toDataURL('image/png');
+    const D = Visor3D.deadShapeOf(u), m = manualOf(f, i), d = m ? (s.volume - m) / m * 100 : null;
+    const af = aforoRows(i, 0.10), half = Math.ceil(af.length / 2);
+    const afTbl = rows => `<table class="rp-aforo"><tr><th>Borde → material</th><th>Altura</th><th>Volumen</th><th>%</th></tr>${rows.map(r => `<tr><td>${fmt(r.toRim * 100, 0)} cm</td><td>${fmt(r.height)} m</td><td><b>${fmt(r.volume)} m³</b></td><td>${fmt(r.pct, 0)} %</td></tr>`).join('')}</table>`;
+    return `
+      ${tm ? `<h2 class="rp-unit rp-break">${UNAME[i]} · ${fmt(F.volume)} m³ <small>(${fpct(F.pct)} % de ${fmt(s.volume)} m³ a ras) · escaneo ${esc(u.scan.name)}</small></h2>` : ''}
+      <div class="rp-grid">
+        ${tm ? `<div class="rp-box rp-full"><table>
+          ${tr('Volumen bruto hasta el nivel asignado', fmt(F.gross) + ' m³')}${tr('<span style="color:#b71c1c">− Volumen muerto (cajón del gato) bajo el nivel</span>', '<span style="color:#b71c1c">− ' + fmt(F.dead) + ' m³</span>')}
+          ${tr(`<b>= Cubicación del ${UNAME[i].toLowerCase()}</b>`, '<b>' + fmt(F.volume) + ' m³</b>')}
+          ${tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde')}
+          ${tr('Medición manual (flexómetro)', m ? fmt(m) + ' m³ · diferencia ' + sgnPct(d) : '—')}
+          ${tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}</table></div>` : ''}
+        <div class="rp-box"><h3>Modelo 3D del volco (nube de puntos LiDAR)</h3>${imgVolco ? `<img class="rp-img" src="${imgVolco}">` : '—'}</div>
+        <div class="rp-box"><h3>Modelo 3D con llenado asignado (${fmt(F.pct, 0)} % · ${fmt(F.volume)} m³)</h3>${imgFill ? `<img class="rp-img" src="${imgFill}">` : '—'}</div>
+        <div class="rp-box rp-full ${tm ? '' : 'rp-break'}"><h3>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo · rayado = volumen muerto)</h3><img class="rp-img rp-w" src="${png('cvPlan')}"></div>
+        <div class="rp-box"><h3>Corte longitudinal (centro): compuerta → frente</h3><img class="rp-img rp-w" src="${png('cvLong')}"></div>
+        <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
+        <div class="rp-box rp-full"><h3>Volumen muerto: cajón del gato hidráulico</h3>
+          ${D ? `<table style="margin-bottom:6px">${tr('Forma', 'cuña trapezoidal ajustada con la nube de puntos')}
+            ${tr('Base / arriba (desde la pared del frente)', `${fmt(D.lFront - D.a)} m / ${fmt(D.lFront - Math.min(D.lFront, D.a + D.b * D.hTop))} m`)}
+            ${tr('Alto / ancho', `${fmt(D.hTop)} m / ${fmt(D.w1 - D.w0)} m`)}
+            ${tr('Volumen muerto total', fmt(-(b.dead || 0)) + ' m³')}
+            ${tr(`<b>Descontado al ${fmt(F.pct, 0)} % de llenado</b>`, '<b>− ' + fmt(F.dead || 0) + ' m³</b>')}</table>` : ''}
+          <img class="rp-img rp-w" src="${png('cvDead')}"></div>
+        <div class="rp-box"><h3>Caja rectangular vs. volumen real</h3><table>
+          ${tr(`Caja rectangular (${fmt(b.boxLength)} × ${fmt(b.boxWidth)} × ${fmt(b.boxHeight)} m)`, fmt(b.boxVolume) + ' m³')}
+          ${tr('Paredes abombadas', fmt(b.bulge) + ' m³')}${tr('Esquinas redondeadas', fmt(b.corners) + ' m³')}
+          ${tr('Volumen muerto (cajón del pistón)', fmt(b.dead || 0) + ' m³')}${tr('Curva frontal', fmt(b.front) + ' m³')}
+          ${tr('Irregularidades del piso', fmt(b.floor) + ' m³')}${tr('<b>Volumen real a ras</b>', '<b>' + fmt(s.volume) + ' m³</b>')}</table></div>
+        <div class="rp-box"><h3>Estado del volco: ${esc(c.rating)}</h3><table>
+          ${tr('Área deformada (> 1,5 cm)', fmt(c.pctOver, 1) + ' %')}${tr('Deformación máxima', fmt(c.maxAbs * 100, 1) + ' cm')}
+          ${tr('Golpes detectados (> 2 cm)', c.totalDents)}</table>
+          <img class="rp-img" src="${png('cvCond')}" style="margin-top:6px;background:#fff"></div>
+        <div class="rp-box rp-full"><h3>Modelo 3D de golpes y deformaciones (amarillo = leve · rojo = mayor)</h3>${imgGolpes ? `<img class="rp-img" src="${imgGolpes}" style="max-height:330px;object-fit:contain">` : '—'}</div>
+        <div class="rp-box rp-full"><h3>Tabla de aforo: distancia libre del borde al material (centro del volco) → volumen neto</h3>
+          <div class="rp-two">${afTbl(af.slice(0, half))}${afTbl(af.slice(half))}</div></div>
+      </div>`;
+  }
+  $('btnPrint').addEventListener('click', async () => {
+    if (!S.rec) return;
+    const rec = S.rec, f = readForm(), tm = isTM(), us = U(rec), keep = S.ui;
+    rec.form = f; Registro.aggregate(rec);
+    const T = total(), s = rec.summary, v = vigOf(f.fecha), mt = manualTotal(f, S.tipo), d = mt ? (s.volume - mt) / mt * 100 : null, peso = pesoInfo(f, T.volume, s.volume);
+    // gráficos 2D: se abren y redibujan aunque la sección "Planta y cortes" esté plegada
+    const cuts = document.querySelector('.cuts'), wasOpen = cuts.open; cuts.open = true;
+    const parts = us.map((u, i) => unitReport(i, f));
+    drawTrain(); const imgTrain = tm ? $('cvTrain').toDataURL('image/png') : '';
+    selectUnit(keep); cuts.open = wasOpen;
+    const F = us[0].fill, cfg = S.cfg, logo = cfg.logo || 'logo.png';
+    $('report').innerHTML = `
+      <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>Reporte de cubicación de ${tm ? 'tractomula de doble volco' : 'volqueta'} · LiDAR</h1>
+        <div>${esc([cfg.org, cfg.proyecto].filter(Boolean).join(' · '))}</div></div><div class="rp-date">Fecha: ${fmtDate(f.fecha)}${v.state !== 'none' ? '<br>Vigente hasta: ' + v.exp.toLocaleDateString('es-CO') : ''}<br>Escaneo: ${esc(us.map(u => u.scan.name).filter((x, i, a) => a.indexOf(x) === i).join(' + '))}<br>${rec.scan.date ? new Date(rec.scan.date).toLocaleString('es-CO') : ''}</div></div>
+      <div class="rp-grid">
+        <div class="rp-box"><h3>Datos del vehículo</h3><table>
+          ${tr('Tipo', tm ? 'Tractomula · tráiler de doble volco' : 'Volqueta sencilla')}
+          ${tr(tm ? 'Placa del cabezote' : 'Placa', '<b>' + esc(f.placa) + '</b>')}${tm ? tr('Placa del tráiler', '<b>' + esc(f.placaRemolque) + '</b>') : ''}
+          ${tr('Empresa', esc(f.empresa))}${tr('Conductor', esc(f.conductor))}${tr('C.C.', esc(f.cc))}
+          ${tr('Cubicado por', esc(f.inspector))}${tr('Ubicación', esc(rec.scan.location))}
+          ${peso ? tr('Material', `${esc(f.material || '—')} · ${fmt(f.densidad)} t/m³`) + tr('Peso estimado de la carga', `<b>${fmt(peso.t, 1)} t</b>` + (f.cargaMax ? ` (máx. ${fmt(f.cargaMax, 1)} t${peso.over > 0 ? ' · <span style="color:#b71c1c">excede</span>' : ''})` : '')) : ''}</table></div>
+        <div class="rp-box rp-final"><h3>Cubicación final</h3><div class="rp-vol">${fmt(T.volume)} m³</div>
+          <div class="rp-sub">${fpct(T.pct)} % de llenado asignado sobre la capacidad a ras${tm ? ' · suma de los dos volcos' : ''}</div>
+          <table>${tm
+        ? us.map((u, i) => tr(`${UNAME[i]} (${fpct(u.fill.pct)} % de ${fmt(u.summary.volume)} m³)`, fmt(u.fill.volume) + ' m³')).join('') +
+          tr('<b>= Cubicación final del tráiler</b>', '<b>' + fmt(T.volume) + ' m³</b>') + tr('Capacidad a ras total (100 %, LiDAR)', fmt(s.volume) + ' m³') +
+          tr('Volumen muerto descontado (cajones)', '− ' + fmt(T.dead || 0) + ' m³') +
+          tr('Medición manual total (flexómetro)', mt ? fmt(mt) + ' m³' : '—') + tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d))
+        : tr('Volumen bruto hasta el nivel asignado', fmt(F.gross ?? F.volume) + ' m³') +
+          tr('<span style="color:#b71c1c">− Volumen muerto (cajón del gato) bajo el nivel</span>', '<span style="color:#b71c1c">− ' + fmt(F.dead || 0) + ' m³</span>') +
+          tr('<b>= Cubicación final</b>', '<b>' + fmt(F.volume) + ' m³</b>') +
+          tr('Capacidad a ras (100 %, LiDAR)', fmt(s.volume) + ' m³') + tr('Llenado asignado', fmt(F.pct, 1) + ' %') +
+          tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde') +
+          tr('Medición manual (flexómetro)', f.volManual ? fmt(f.volManual) + ' m³' + (f.largo ? ` (${fmt(f.largo)} × ${fmt(f.ancho)} × ${fmt(f.alto)} m)` : '') : '—') +
+          tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d)) +
+          tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}
+          ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table></div>
+        ${tm ? `<div class="rp-box rp-full"><h3>Esquema del tráiler y llenado asignado</h3><img class="rp-img rp-w" src="${imgTrain}"></div>` : ''}
+      </div>
+      ${parts.join('')}
+      <div class="rp-grid" style="margin-top:12px">
+        ${(rec.photos || []).length ? `<div class="rp-box rp-full"><h3>Fotos del vehículo</h3><div class="rp-fotos">${rec.photos.map(p => `<img src="${p}">`).join('')}</div></div>` : ''}
+        ${f.obs ? `<div class="rp-box rp-full"><h3>Observaciones</h3>${esc(f.obs)}</div>` : ''}
+      </div>
+      <div class="rp-sign"><div>Cubicado por: ${esc(f.inspector)}</div><div>Conductor: ${esc(f.conductor)} · C.C. ${esc(f.cc)}</div></div>`;
+    // esperar a que todas las imágenes estén listas antes de abrir la impresión
+    // (decode() no sirve aquí: el reporte está oculto en pantalla y nunca resuelve)
+    await Promise.all([...$('report').querySelectorAll('img')].map(im => im.complete ? null :
+      new Promise(r => { im.onload = im.onerror = r; setTimeout(r, 2000); })));
+    setTimeout(() => window.print(), 150);
+  });
+
+  // ================================================================== inicio
+  $('fFecha').value = today();
+  setTipo('volqueta');
+  refreshCount(); refreshDatalists();
+  (async () => {
+    await loadCfg();
+    // aviso inicial si hay registros sin carpeta de respaldo
+    const n = (await safeList()).length, h = await Registro.getFolder().catch(() => null);
+    if (n && !h && Registro.folderSupported()) setStatus(`Hay ${n} cubicación(es) guardadas solo en este navegador. Configura una carpeta de respaldo en "Historial y control".`, 'err');
+  })();
+  window.addEventListener('beforeunload', e => { if (S.rec && !S.saved) { e.preventDefault(); e.returnValue = ''; } });
+})();

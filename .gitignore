@@ -1,0 +1,9 @@
+# datos locales: no van al repositorio
+app/config.local.js
+app/logo.png
+*-archive/
+*.cubicaje
+registros/
+historial_cubicaciones.csv
+.claude/
+node_modules/

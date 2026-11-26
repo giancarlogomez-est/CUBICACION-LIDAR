@@ -1,0 +1,77 @@
+# Cubicación LIDAR · volquetas y tractomulas de doble volco
+
+Aplicativo local (sin instalación ni internet). Abrir `index.html` con doble clic en Edge o Chrome.
+
+## Flujo de trabajo
+0. **Tipo de vehículo**: *Volqueta sencilla* o *Tractomula · doble volco*.
+1. **Escaneo**: escanear el interior del volco con SiteScape (piso, paredes, compuerta y frente completos)
+   y arrastrar la **carpeta completa** exportada al recuadro (o "Seleccionar carpeta…").
+   - **Tractomula**: elegir cómo se escaneó el tráiler.
+     - *Un escaneo por cada volco (recomendado)*: arrastrar el del **volco 1 (delantero, junto al cabezote)**
+       y el del **volco 2 (trasero)** en su recuadro.
+     - *Un solo escaneo con los dos volcos*: arrastrar una sola carpeta; la app separa los dos volcos.
+2. **Datos de la cubicación**: placa (en tractomula: cabezote y tráiler), fecha, empresa, conductor, C.C.,
+   cubicado por, medidas con flexómetro (una fila por volco), material y densidad (opcional, para el peso),
+   fotos (hasta 6) y observaciones.
+   - Si la placa ya fue cubicada, o si ese mismo escaneo ya está guardado, la app lo avisa.
+3. **Resultado**: capacidad a ras (sin colmo y sin volumen muerto), comparación con el flexómetro,
+   desglose caja rectangular vs. volumen real y modelo 3D.
+   **Cubicación final = capacidad a ras × porcentaje de llenado asignado** (barra, campo % o campo m³).
+   - **Tractomula**: el esquema del tráiler muestra los dos volcos; clic en un volco (o en los botones
+     *Volco 1 / Volco 2*) para ver su 3D, cortes, desglose, aforo y estado. La cubicación final es la
+     **suma de los dos**. Con "mismo % en los dos volcos" marcado, el llenado se aplica a ambos.
+   - **Tabla de aforo**: distancia libre del borde al material → volumen. Sirve para cubicar un viaje en
+     campo midiendo con flexómetro cuánto le falta al material para llegar al borde.
+   - **Peso estimado**: cubicación final × densidad suelta; avisa si supera la carga máxima.
+4. **Estado del volco**: mapa de golpes y deformaciones (piso, paredes y compuerta) con calificación
+   indicativa (Bueno / Regular / Con daños) y lista de golpes con ubicación.
+5. **Guardar cubicación** → queda en **Historial y control**. **Imprimir reporte / PDF** genera el reporte
+   con logo, datos, 3D, cortes, aforo, fotos y estado (en tractomula, una sección por volco).
+
+## Historial y control
+- Buscar por placa, empresa, conductor o C.C.; filtrar por tipo, estado y vigencia; "solo la última por placa".
+- Clic en el título de una columna para ordenar.
+- **vs. anterior**: variación de la capacidad a ras frente a la cubicación anterior de la misma placa
+  (detecta realces o reparaciones del volco).
+- **Vigencia**: vigente / por vencer / vencida según los meses definidos en Configuración.
+- Exportar a CSV (se abre en Excel) con todos los datos, incluidos los dos volcos de cada tractomula.
+
+## Modelo 3D
+- Arrastrar = girar · clic derecho o Shift + arrastrar = mover · rueda = zoom. En pantalla táctil: un dedo
+  gira, dos dedos acercan y mueven.
+- Vistas: 3D, Planta, Lateral, Compuerta, Frente. Nube / Material se encienden y apagan.
+- Colores: Real o Altura. Los golpes tienen su propio visor 3D en "Estado del volco".
+- El bloque rojo es el **volumen muerto** (cajón del pistón): no se cuenta ni se llena.
+- Los puntos fuera del volco se eliminan automáticamente.
+
+## Método de cálculo
+1. Piso (RANSAC), orientación de paredes, frente (extremo más alto) y compuerta.
+2. Plano del borde superior de las paredes laterales → nivel a ras (paralelo al borde, recomendado;
+   u horizontal). Opción de limitar a la altura de la compuerta.
+3. Fondo por celdas de 2 cm (capa densa más baja de puntos: ignora reflejos sueltos), descuenta paredes
+   abombadas, esquinas redondeadas y el **cajón del pistón** (detectado automáticamente).
+4. Estado: cada superficie se compara con su forma suavizada (plano local, ventana ~40 cm); se marcan
+   deformaciones locales > 1,5 cm y golpes > 2 cm. La calificación es indicativa, no reemplaza la inspección visual.
+5. **Dos volcos en un escaneo**: se busca, en la zona media del tráiler, el tramo más largo sin piso
+   (pared + espacio + pared) y se corta por su centro; cada mitad se calcula como un volco independiente.
+
+## Datos y respaldo (configurar una sola vez)
+1. Ir a **Historial y control → Configurar carpeta de respaldo…** y elegir una carpeta segura
+   (ideal: OneDrive o carpeta compartida de la empresa). El navegador pide permiso: aceptar.
+2. Desde ese momento, cada **Guardar cubicación** escribe:
+   - `registros/PLACA_fecha_id.cubicaje` (registro completo: 3D, datos, fotos y estado; ~5–8 MB por volco).
+   - `historial_cubicaciones.csv` (tabla de todas las cubicaciones, se abre en Excel).
+3. **Otro computador o recuperación**: abrir el aplicativo, configurar la misma carpeta y pulsar
+   **Importar desde la carpeta**. También se pueden importar archivos `.cubicaje` sueltos.
+- Los registros de la versión anterior (solo volquetas) se abren e importan sin cambios.
+- Usar siempre **Edge o Chrome** (la carpeta de respaldo no funciona en Firefox).
+
+## Configuración
+Pestaña **Configuración**: nombre de la organización y proyecto (encabezado y reportes), logo, vigencia
+de la cubicación y tolerancias (LiDAR vs. flexómetro y vs. cubicación anterior).
+Para fijar valores por defecto en todos los computadores, copiar `config.ejemplo.js` como `config.local.js`.
+El logo por defecto es `logo.png` en esta carpeta.
+
+## Para instalar en otro computador
+Copiar la carpeta `app` completa (o dejarla en OneDrive/carpeta compartida) y abrir `index.html`.
+No necesita instalación, internet ni permisos de administrador.

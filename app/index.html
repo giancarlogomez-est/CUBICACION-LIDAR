@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cubicación LIDAR · Volquetas y tractomulas</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="estilos.css?v=2.0.1">
+</head>
+<body>
+<header class="top">
+  <img src="logo.png" alt="Logo" class="logo" id="logoImg" onerror="this.style.display='none'">
+  <div class="brand">
+    <h1>Cubicación LIDAR <small>volquetas y tractomulas</small></h1>
+    <span id="orgName"></span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-page="pNueva">Nueva cubicación</button>
+    <button class="tab" data-page="pHist">Historial y control <span class="badge" id="histCount">0</span></button>
+    <button class="tab" data-page="pConf">Configuración</button>
+  </nav>
+</header>
+
+<!-- ============================================================ NUEVA CUBICACIÓN -->
+<main id="pNueva" class="page">
+  <section class="card tipocard">
+    <h2 style="margin:0">Tipo de vehículo</h2>
+    <div class="tiposel" id="segTipo">
+      <button data-tipo="volqueta" class="active"><b>Volqueta sencilla</b><span>un volco · un escaneo</span></button>
+      <button data-tipo="tractomula"><b>Tractomula · doble volco</b><span>tráiler con dos volcos · se cubica cada uno y se suma</span></button>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" id="loader">
+      <h2><span class="stepn">1</span> Escaneo LiDAR</h2>
+      <div id="dualMode" class="hidden">
+        <label class="modesel">¿Cómo se escaneó el tráiler?
+          <select id="optDual">
+            <option value="two">Un escaneo por cada volco (recomendado)</option>
+            <option value="one">Un solo escaneo con los dos volcos (separación automática)</option>
+          </select>
+        </label>
+      </div>
+      <div class="drops" id="drops">
+        <div class="dropz" data-slot="0">
+          <div class="droptitle" id="dropTitle0"></div>
+          <div class="dropicon">⬇</div>
+          <p><b>Arrastra aquí la carpeta</b> exportada de SiteScape<br><small>(debe contener <code>capture.json</code> y <code>Cloud.log</code>)</small></p>
+          <label class="btn primary">Seleccionar carpeta…
+            <input type="file" webkitdirectory directory multiple hidden>
+          </label>
+          <div class="dropstate"></div>
+        </div>
+        <div class="dropz hidden" data-slot="1">
+          <div class="droptitle">Volco 2 · trasero</div>
+          <div class="dropicon">⬇</div>
+          <p><b>Arrastra aquí la carpeta</b> del segundo escaneo</p>
+          <label class="btn primary">Seleccionar carpeta…
+            <input type="file" webkitdirectory directory multiple hidden>
+          </label>
+          <div class="dropstate"></div>
+        </div>
+      </div>
+      <p id="status"></p>
+      <div id="dupWarn"></div>
+      <details class="crit">
+        <summary>Guía de escaneo (SiteScape en iPhone Pro)</summary>
+        <ol class="guide">
+          <li><b>Volco vacío y limpio</b>, vehículo apagado y quieto. Evita sol directo fuerte o charcos en el piso.</li>
+          <li>En SiteScape: <b>nuevo escaneo con el nombre = placa</b> (ej. <code>TJY132</code>), densidad de puntos alta.</li>
+          <li>Súbete a la plataforma o usa escalera: <b>recorre el borde completo</b> apuntando al interior, a 1–2 m de distancia.</li>
+          <li>Cubre <b>todo el piso, las 4 esquinas inferiores, la compuerta, el frente y el cajón del pistón</b>. Baja el teléfono hacia las esquinas.</li>
+          <li>Movimientos lentos y continuos (1–3 min). Que se vea el <b>borde superior</b> de ambas paredes en toda su longitud.</li>
+          <li>Exporta la <b>carpeta completa</b> (Share → archive) y cópiala al computador. Arrástrala aquí.</li>
+          <li>Revisa: "zona sin datos" &lt; 5 % y sin avisos amarillos. Si hay avisos, re-escanea.</li>
+        </ol>
+        <ol class="guide guide-tm hidden">
+          <li><b>Tractomula de doble volco:</b> lo más preciso es <b>un escaneo por volco</b>. Nómbralos con la placa del tráiler y el número del volco (ej. <code>R12345-1</code> delantero, <code>R12345-2</code> trasero).</li>
+          <li>El <b>volco 1 es el delantero</b> (junto al cabezote) y el <b>volco 2 el trasero</b>.</li>
+          <li>Si haces <b>un solo escaneo</b> de los dos volcos, camina de un extremo al otro sin devolverte y cubre también las dos paredes que quedan enfrentadas en el centro. La app busca el espacio entre los dos volcos para separarlos.</li>
+          <li>El tráiler debe estar <b>recto y en terreno plano</b>; los dos volcos abajo (sin levantar).</li>
+        </ol>
+      </details>
+      <details class="crit">
+        <summary>Criterio de cálculo</summary>
+        <div class="critrow">
+          <label>Nivel plano
+            <select id="optPlane">
+              <option value="rim">Paralelo al borde de las paredes (recomendado)</option>
+              <option value="level">Horizontal (nivel de agua)</option>
+            </select>
+          </label>
+          <label class="chk"><input type="checkbox" id="optDead" checked> Descontar cajón del pistón (volumen muerto)</label>
+          <label class="chk"><input type="checkbox" id="optTail"> Limitar a la altura de la compuerta</label>
+          <label>Celda <select id="optCell"><option value="0.02">2 cm</option><option value="0.01">1 cm</option><option value="0.04">4 cm</option></select></label>
+          <button id="btnRecalc" disabled>Recalcular</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" id="formCard">
+      <h2><span class="stepn">2</span> Datos de la cubicación</h2>
+      <div class="form">
+        <label><span id="lblPlaca">Placa *</span><input id="fPlaca" type="text" maxlength="12" style="text-transform:uppercase"></label>
+        <label class="only-tm hidden">Placa del tráiler (remolque)<input id="fPlacaRem" type="text" maxlength="12" style="text-transform:uppercase"></label>
+        <label>Fecha<input id="fFecha" type="date"></label>
+        <label class="span2">Empresa propietaria<input id="fEmpresa" type="text" list="lstEmpresas"></label>
+        <label class="span2">Nombre del conductor<input id="fConductor" type="text" list="lstConductores"></label>
+        <label>C.C. del conductor<input id="fCC" type="text" inputmode="numeric"></label>
+        <label>Cubicado por<input id="fInspector" type="text" list="lstInspectores"></label>
+      </div>
+      <div id="placaInfo"></div>
+      <h3 class="subh">Medición manual con flexómetro <span class="only-tm hidden">· volco 1 (delantero)</span></h3>
+      <div class="form form4">
+        <label>Largo (m)<input id="fLargo" type="number" step="0.01" min="0"></label>
+        <label>Ancho (m)<input id="fAncho" type="number" step="0.01" min="0"></label>
+        <label>Alto (m)<input id="fAlto" type="number" step="0.01" min="0"></label>
+        <label>Volumen manual (m³)<input id="fVolManual" type="number" step="0.01" min="0"></label>
+      </div>
+      <div class="only-tm hidden">
+        <h3 class="subh">Medición manual con flexómetro · volco 2 (trasero)</h3>
+        <div class="form form4">
+          <label>Largo (m)<input id="fLargo2" type="number" step="0.01" min="0"></label>
+          <label>Ancho (m)<input id="fAncho2" type="number" step="0.01" min="0"></label>
+          <label>Alto (m)<input id="fAlto2" type="number" step="0.01" min="0"></label>
+          <label>Volumen manual (m³)<input id="fVolManual2" type="number" step="0.01" min="0"></label>
+        </div>
+      </div>
+      <p class="note">El volumen manual se calcula como largo × ancho × alto; puedes escribir otro valor si la medición se hizo distinto.</p>
+      <h3 class="subh">Material y peso estimado (opcional)</h3>
+      <div class="form form3">
+        <label>Material que transporta
+          <select id="fMaterial"></select>
+        </label>
+        <label>Densidad suelta (t/m³)<input id="fDensidad" type="number" step="0.01" min="0"></label>
+        <label>Carga máxima permitida (t)<input id="fCargaMax" type="number" step="0.1" min="0"></label>
+      </div>
+      <h3 class="subh">Fotos del vehículo</h3>
+      <div class="photoRow">
+        <label class="btn">Anexar fotos…<input id="fFoto" type="file" accept="image/*" multiple hidden></label>
+        <div id="fotos" class="fotos"></div>
+      </div>
+      <label class="obs">Observaciones<textarea id="fObs" rows="2"></textarea></label>
+      <datalist id="lstEmpresas"></datalist><datalist id="lstConductores"></datalist><datalist id="lstInspectores"></datalist>
+    </section>
+  </div>
+
+  <!-- ---------------------------------------------------------- RESULTADO -->
+  <section class="card hidden" id="resultCard">
+    <div class="cardhead">
+      <h2><span class="stepn">3</span> Resultado</h2>
+      <div class="row">
+        <span id="saveState" class="savestate"></span>
+        <button id="btnSave" class="primary">Guardar cubicación</button>
+        <button id="btnPrint">Imprimir reporte / PDF</button>
+      </div>
+    </div>
+
+    <div id="trainBox" class="trainbox hidden">
+      <canvas id="cvTrain" height="170"></canvas>
+      <div class="unitbar">
+        <b>Volco que se está viendo:</b>
+        <div class="seg" id="segUnit">
+          <button data-unit="0" class="active">Volco 1 · delantero</button><button data-unit="1">Volco 2 · trasero</button>
+        </div>
+        <span class="note" style="margin:0">El modelo 3D, los cortes, el desglose y el estado corresponden al volco seleccionado. La cubicación final es la suma de los dos.</span>
+      </div>
+    </div>
+
+    <div class="result">
+      <div class="side">
+        <div id="plateLine" class="plate"></div>
+        <div id="metaLine" class="meta"></div>
+        <div class="finalbox">
+          <span class="flabel" id="finalLabel">Cubicación final</span>
+          <div class="big" id="volBig"></div>
+          <div class="bigsub" id="volSub"></div>
+          <table class="unittbl hidden" id="unitTbl"></table>
+        </div>
+        <div id="pesoBox"></div>
+        <h3 class="subh" id="unitHead"></h3>
+        <div id="deadCalc"></div>
+        <div class="kv capkv" id="capKv"></div>
+        <div id="cmpBox"></div>
+        <h3 class="subh">Caja rectangular vs. volumen real</h3>
+        <table class="bd" id="bdTable"></table>
+        <p class="note">La caja rectangular equivale a medir con flexómetro largo × ancho (de pared a pared en el borde) × alto (piso → borde).</p>
+        <h3 class="subh">Detalle</h3>
+        <div class="kv" id="kv"></div>
+        <div id="warns"></div>
+      </div>
+      <div class="main">
+        <div class="vtool">
+          <div class="seg" id="segView">
+            <button data-view="home" class="active">3D</button><button data-view="top">Planta</button><button data-view="side">Lateral</button><button data-view="back">Compuerta</button><button data-view="front">Frente</button>
+          </div>
+          <div class="seg">
+            <button class="toggle active" id="tPts">Nube</button><button class="toggle active" id="tFill">Material</button>
+          </div>
+          <div class="seg" id="segColor">
+            <button data-color="0" class="active">Color real</button><button data-color="1">Altura</button>
+          </div>
+          <label class="mini">Punto <input type="range" id="vSize" min="1" max="5" step="0.5" value="2"></label>
+          <label class="mini">Transparencia <input type="range" id="vAlpha" min="0.3" max="2" step="0.1" value="1"></label>
+        </div>
+        <div class="fillbar">
+          <b id="fillTitle">Porcentaje de llenado asignado</b>
+          <input type="range" id="fillPct" min="0" max="100" step="0.5" value="100">
+          <label class="pctin"><input type="number" id="fillPctNum" step="0.5" min="0" max="100" value="100"> %</label>
+          <label><input type="number" id="fillM3" step="0.01" min="0" style="width:84px"> m³</label>
+          <label class="chk only-tm hidden"><input type="checkbox" id="fillBoth" checked> mismo % en los dos volcos</label>
+          <span id="fillInfo" class="finfo"></span>
+        </div>
+        <div class="v3wrap">
+          <canvas id="cv3d"></canvas>
+          <div class="v3label" id="v3label"></div>
+          <div class="v3dead hidden" id="v3dead">Volumen muerto<br><small>cajón del pistón</small></div>
+          <div class="v3help">Arrastrar: girar · Clic der./Shift+arrastrar: mover · Rueda o pellizco: zoom</div>
+        </div>
+        <details class="cuts" open>
+          <summary>Planta y cortes</summary>
+          <figure>
+            <figcaption>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo). Gris = sin datos (interpolado) · rayado oscuro = volumen muerto.</figcaption>
+            <canvas id="cvPlan" height="260"></canvas>
+          </figure>
+          <div class="two">
+            <figure><figcaption>Corte longitudinal (centro): compuerta ← → frente</figcaption><canvas id="cvLong" height="230"></canvas></figure>
+            <figure><figcaption>Corte transversal (mitad del largo)</figcaption><canvas id="cvCross" height="230"></canvas></figure>
+          </div>
+          <figure>
+            <figcaption>Volumen muerto: cajón del gato hidráulico (perfil acotado, vista frontal y descuento según el % de llenado)</figcaption>
+            <canvas id="cvDead" height="360"></canvas>
+          </figure>
+        </details>
+        <details class="cuts" id="aforoBox">
+          <summary>Tabla de aforo (medir desde el borde hasta el material → volumen)</summary>
+          <div class="row" style="margin:6px 0 8px">
+            <label class="mini" style="font-size:13px">Paso
+              <select id="aforoStep"><option value="0.05">5 cm</option><option value="0.10" selected>10 cm</option><option value="0.20">20 cm</option></select>
+            </label>
+            <button class="small" id="btnAforoCsv">Descargar tabla (CSV)</button>
+            <span class="note" style="margin:0">En campo: mide con flexómetro la distancia libre del borde de la pared al material (en el centro del volco) y lee el volumen. La fila resaltada es el llenado asignado.</span>
+          </div>
+          <div class="aforowrap"><table class="tbl aforo" id="aforoTable"></table></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------- ESTADO DEL VOLCO -->
+  <section class="card hidden" id="condCard">
+    <div class="cardhead">
+      <h2><span class="stepn">4</span> Estado del volco <span id="condUnit" class="unitag"></span></h2>
+    </div>
+    <div class="condtop">
+      <div id="condRating" class="rating"></div>
+      <div id="condStats" class="condstats"></div>
+    </div>
+    <p class="note">Mapa del volco "desdoblado": pared izquierda arriba, piso al centro, pared derecha abajo y compuerta a la izquierda.
+      Escala de calor por magnitud de la deformación: gris = sin daño, <b style="color:#c9a400">amarillo</b> = leve, <b style="color:#e07b00">naranja</b> = moderada, <b style="color:#c41818">rojo</b> = 3 cm o más.
+      El tipo (hundimiento hacia afuera o abolladura hacia adentro) se indica en la tabla. Las curvas de diseño (esquinas, abombado general) no se marcan.</p>
+    <div class="condviews">
+      <div>
+        <h3 class="subh" style="margin-top:4px">Modelo 3D de golpes y deformaciones</h3>
+        <div class="vtool">
+          <div class="seg" id="segView2">
+            <button data-view="home" class="active">3D</button><button data-view="top">Planta</button><button data-view="side">Lateral</button><button data-view="back">Compuerta</button><button data-view="front">Frente</button>
+          </div>
+          <label class="mini">Punto <input type="range" id="vSize2" min="1" max="5" step="0.5" value="2.5"></label>
+        </div>
+        <div class="v3wrap">
+          <canvas id="cvCond3d" class="cv3dcond"></canvas>
+          <div class="v3legend"><span class="lg-bar"></span><span>0 cm → 3 cm o más</span></div>
+          <div class="v3help">Arrastrar: girar · Clic der./Shift+arrastrar: mover · Rueda o pellizco: zoom</div>
+        </div>
+      </div>
+      <div>
+        <h3 class="subh" style="margin-top:4px">Mapa del volco desdoblado</h3>
+        <canvas id="cvCond" height="440"></canvas>
+        <div class="legend2"><span>0 cm (sin daño)</span><div class="dbar"></div><span>3 cm o más</span></div>
+      </div>
+    </div>
+    <table class="tbl" id="dentTable"></table>
+  </section>
+</main>
+
+<!-- ============================================================ HISTORIAL -->
+<main id="pHist" class="page hidden">
+  <section class="card">
+    <div class="cardhead">
+      <h2>Historial y control de vehículos cubicados</h2>
+      <div class="row">
+        <input id="hSearch" type="search" placeholder="Buscar placa, empresa, conductor, C.C.…" style="width:250px">
+        <select id="hTipo"><option value="">Todos los tipos</option><option value="volqueta">Volquetas</option><option value="tractomula">Tractomulas</option></select>
+        <select id="hEstado"><option value="">Todos los estados</option><option>Bueno</option><option>Regular</option><option>Con daños</option></select>
+        <select id="hVig"><option value="">Toda vigencia</option><option value="ok">Vigentes</option><option value="soon">Por vencer</option><option value="exp">Vencidas</option></select>
+        <label class="chk" title="Muestra solo la cubicación más reciente de cada placa"><input type="checkbox" id="hLast"> solo la última por placa</label>
+        <button id="btnCsv">Exportar CSV</button>
+      </div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="tblwrap">
+      <table class="tbl" id="histTable">
+        <thead><tr><th></th><th data-sort="tipo">Tipo</th><th data-sort="placa">Placa</th><th data-sort="fecha">Fecha</th><th data-sort="empresa">Empresa</th><th>Conductor</th>
+          <th class="num" data-sort="final">Cubicación final (m³)</th><th class="num">Llenado</th><th class="num" data-sort="cap">Capacidad a ras (m³)</th><th class="num">Flexómetro (m³)</th><th class="num">Dif.</th><th class="num" title="Variación de la capacidad a ras frente a la cubicación anterior de la misma placa">vs. anterior</th><th data-sort="rating">Estado</th><th data-sort="vig">Vigencia</th><th></th></tr></thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Respaldo de la información</h2>
+    <div id="backupState"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnFolder" class="primary">Configurar carpeta de respaldo…</button>
+      <button id="btnBackupAll">Respaldar todo ahora</button>
+      <button id="btnImportFolder">Importar desde la carpeta</button>
+      <button id="btnImport">Importar archivos .cubicaje…</button>
+      <input id="fImport" type="file" accept=".cubicaje" multiple hidden>
+    </div>
+    <p class="note">Cada cubicación se guarda como un archivo <code>PLACA_fecha_id.cubicaje</code> (con su modelo 3D, datos, fotos y estado).
+      Para pasar el historial a otro computador: abre el aplicativo allí, configura la misma carpeta y pulsa "Importar desde la carpeta".
+      Los registros hechos con la versión anterior del aplicativo (solo volquetas) se abren e importan sin cambios.</p>
+  </section>
+</main>
+
+<!-- ============================================================ CONFIGURACIÓN -->
+<main id="pConf" class="page hidden">
+  <section class="card" style="max-width:820px">
+    <h2>Configuración</h2>
+    <div class="form">
+      <label class="span2">Nombre de la organización (encabezado y reportes)<input id="cOrg" type="text"></label>
+      <label class="span2">Proyecto / contrato (opcional, sale en el reporte)<input id="cProyecto" type="text"></label>
+      <label>Vigencia de la cubicación (meses · 0 = sin vencimiento)<input id="cVig" type="number" min="0" step="1"></label>
+      <label>Aviso de "por vencer" (días antes)<input id="cVigAviso" type="number" min="0" step="1"></label>
+      <label>Tolerancia LiDAR vs. flexómetro (%)<input id="cTolFlex" type="number" min="0" step="0.5"></label>
+      <label>Tolerancia vs. cubicación anterior de la misma placa (%)<input id="cTolPrev" type="number" min="0" step="0.5"></label>
+    </div>
+    <h3 class="subh">Logo</h3>
+    <div class="photoRow">
+      <label class="btn">Cambiar logo…<input id="cLogo" type="file" accept="image/*" hidden></label>
+      <button id="cLogoDel">Usar el logo por defecto (logo.png)</button>
+      <img id="cLogoPrev" alt="" style="max-height:60px">
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button id="btnConfSave" class="primary">Guardar configuración</button>
+      <span id="confState" class="savestate"></span>
+    </div>
+    <p class="note">La configuración se guarda en este navegador. Las tolerancias controlan los avisos y los colores de las diferencias; la vigencia marca en el historial las cubicaciones vencidas o por vencer.</p>
+  </section>
+</main>
+
+<!-- ============================================================ REPORTE (solo impresión) -->
+<div id="report"></div>
+
+<script src="config.local.js" onerror="void 0"></script>
+<script src="cubicaje.js?v=2.0.1"></script>
+<script src="estado.js?v=2.0.1"></script>
+<script src="registro.js?v=2.0.1"></script>
+<script src="visor3d.js?v=2.0.1"></script>
+<script src="graficos.js?v=2.0.1"></script>
+<script src="app.js?v=2.0.1"></script>
+</body>
+</html>
