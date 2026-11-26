@@ -162,14 +162,22 @@
   }
   async function dirFiles(dir) {
     const ents = (await readAll(dir)).filter(x => x.isFile);
-    return Promise.all(ents.map(en => new Promise((res, rej) => en.file(res, rej))));
+    // un archivo ilegible (p. ej. ruta de más de 260 caracteres) no debe impedir leer los demás
+    return (await Promise.all(ents.map(en => new Promise(res => en.file(res, () => res(null)))))).filter(Boolean);
   }
 
+  /** Mensaje claro cuando Windows/el navegador no puede leer los archivos del escaneo */
+  function readError(e) {
+    if (e && (e.name === 'NotFoundError' || e.name === 'NotReadableError' || /could not be found|could not be read/i.test(e.message || '')))
+      return 'El navegador no pudo leer los archivos del escaneo. Casi siempre es porque la ruta de la carpeta es demasiado larga para Windows (más de 260 caracteres) ' +
+        'o porque OneDrive aún no ha descargado los archivos. Copia la carpeta del escaneo a una ruta corta (por ejemplo C:\Escaneos) y cárgala desde ahí.';
+    return e && e.message || String(e);
+  }
   async function loadScan(slot, loader, label) {
     if (!okDiscard('¿Cargar otro escaneo de todas formas?')) return;
     setStatus('Leyendo ' + label + '…', 'busy'); await tick();
     let data;
-    try { data = await loader(); } catch (e) { console.error(e); setStatus(e.message, 'err'); return; }
+    try { data = await loader(); } catch (e) { console.error(e); setStatus(readError(e), 'err'); return; }
     const first = !isTM() || $('optDual').value === 'one' || !S.slots.some(Boolean);
     S.rec = null; S.ui = 0; S.splitPending = false;
     if (!isTM()) S.slots = [{ cloud: data.cloud, capture: data.capture, label }, null];

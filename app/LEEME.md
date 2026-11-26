@@ -28,6 +28,13 @@ Aplicativo local (sin instalación ni internet). Abrir `index.html` con doble cl
 5. **Guardar cubicación** → queda en **Historial y control**. **Imprimir reporte / PDF** genera el reporte
    con logo, datos, 3D, cortes, aforo, fotos y estado (en tractomula, una sección por volco).
 
+## Si no deja cargar la carpeta del escaneo
+Si aparece "El navegador no pudo leer los archivos del escaneo" (o *A requested file or directory could not
+be found…*), la ruta de la carpeta es demasiado larga para Windows (más de 260 caracteres contando el nombre
+del archivo) o OneDrive no ha descargado los archivos. **Copia la carpeta del escaneo a una ruta corta**,
+por ejemplo `C:\Escaneos\TJY132-2026-Nov-26-archive`, y cárgala desde ahí. El aplicativo y la carpeta de
+respaldo sí pueden quedarse en OneDrive.
+
 ## Historial y control
 - Buscar por placa, empresa, conductor o C.C.; filtrar por tipo, estado y vigencia; "solo la última por placa".
 - Clic en el título de una columna para ordenar.
