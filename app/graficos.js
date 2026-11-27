@@ -121,7 +121,8 @@
     ctx.font = '13px Segoe UI'; ctx.fillStyle = '#64706a';
     if (!D) { ctx.fillText('No se detectó cajón del gato hidráulico en este escaneo (sin volumen muerto).', 16, 30); return; }
     const F = rec.fill || fillFor(100), full = F.pct >= 99.95;
-    const hL = Math.max(0, Math.min(D.hTop, D.hTop - (full ? 0 : F.toRim)));       // nivel del material en el cajón
+    const hRim = D.hRim != null ? D.hRim : D.hTop;
+    const hL = Math.max(0, Math.min(D.hTop, hRim - (full ? 0 : F.toRim)));       // nivel del material en el cajón
     const faceAt = hh => Math.min(D.lFront, D.a + D.b * hh);
     const total = -(rec.summary.breakdown.dead || 0);
     const W1 = w * 0.40, W2 = w * 0.20, top = 30, bot = h - 34;

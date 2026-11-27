@@ -491,6 +491,31 @@
         }
         // respaldo: bloque rectangular desde el pie de la rampa
         if (!shape) shape = { w0: bb.w0 - 0.04, w1: bb.w1 + 0.04, a: bb.l0 - 0.08, b: 0, lFront, hTop: Hf, fitted: false };
+        // Tapa del cajón: muchos cajones terminan por debajo del borde del volco y el material los
+        // cubre. Se busca la superficie horizontal superior (la tapa) con los puntos que quedan DETRÁS
+        // de la cara inclinada y lejos de las placas laterales y de la pared del frente. Si la tapa
+        // cubre la mayor parte de esa huella y está bajo el borde, el volumen muerto se limita ahí.
+        shape.hRim = Hf;
+        {
+          const C2 = 0.04, DF0 = 0.12, wi0 = shape.w0 + 0.05, wi1 = shape.w1 - 0.05;
+          const nw = Math.max(1, Math.ceil((wi1 - wi0) / C2)), nl = Math.ceil(1.4 / C2);
+          const mx = new Float32Array(nl * nw).fill(-1), cn = new Uint16Array(nl * nw);
+          for (let i = 0; i < count; i++) {
+            const h = H[i], w = W[i], df = lFront - L[i];
+            if (h < 0.25 || h > Hf + 0.05 || w < wi0 || w >= wi1 || df < DF0 || df >= 1.4) continue;
+            if (L[i] < shape.a + shape.b * h + 0.06) continue;            // delante de la cara inclinada: no es la tapa
+            const k = Math.floor(df / C2) * nw + Math.min(nw - 1, Math.floor((w - wi0) / C2));
+            if (h > mx[k]) mx[k] = h; if (cn[k] < 65535) cn[k]++;
+          }
+          const tops = []; for (let k = 0; k < mx.length; k++) if (cn[k] >= 3) tops.push(mx[k]);
+          if (tops.length >= 6) {
+            const t90 = percentile(tops, 0.9), lid = tops.filter(v => v > t90 - 0.06);
+            const hCap = median(lid);
+            // celdas que debería ocupar la tapa a esa altura (desde la cara inclinada hasta cerca del frente)
+            const lenTop = lFront - DF0 - (shape.a + shape.b * hCap + 0.06), expect = Math.max(1, lenTop / C2) * nw;
+            if (hCap > 0.3 && hCap < Hf - 0.05 && lenTop > 0.08 && lid.length >= 0.5 * expect) { shape.hTop = hCap + 0.01; shape.capped = true; }
+          }
+        }
         deadRect = shape;
         // altura del volumen muerto en cada celda: bajo la cara inclinada, hasta la pared del frente
         for (let il = 0; il < NL; il++) for (let iw = 0; iw < NW; iw++) {
@@ -500,7 +525,8 @@
           const hd = shape.b > 0.01 ? (l - shape.a) / shape.b : Infinity;
           if (hd <= 0) continue;
           dead[c] = 1;
-          bottom[c] = Math.max(bottom[c], Math.min(hd, top[c]));   // el material se apoya sobre la cara del cajón
+          // el material se apoya sobre la cara inclinada y, si el cajón tiene tapa bajo el borde, sobre la tapa
+          bottom[c] = Math.max(Math.min(bottom[c], top[c]), Math.min(hd, shape.hTop, top[c]));
         }
       }
     }

@@ -153,9 +153,10 @@
         for (let i = 0; i < 4; i++) dline(v(P4[i], w0), v(P4[i], w1), cl);
       };
       prism(D.hTop, [0.95, 0.30, 0.30, 0.10], [1.0, 0.45, 0.45, 0.55]);                       // cuña completa
-      if (drop > 1e-4) prism(Math.max(0, Math.min(D.hTop, D.hTop - drop)), [0.90, 0.08, 0.08, 0.62], [1.0, 0.15, 0.15, 1]); // bajo el nivel
+      const hRim = D.hRim != null ? D.hRim : D.hTop, lvl = Math.max(0, Math.min(D.hTop, hRim - drop));   // material dentro del cajón
+      if (drop > 1e-4) prism(lvl, [0.90, 0.08, 0.08, 0.62], [1.0, 0.15, 0.15, 1]); // bajo el nivel
       else prism(D.hTop, [0.90, 0.08, 0.08, 0.45], [1.0, 0.15, 0.15, 1]);
-      const t = Math.max(0.05, D.hTop - drop);
+      const t = Math.max(0.05, lvl);
       this.deadMid = [(faceAt(t) + lF) / 2, t, (w0 + w1) / 2];
     } else this.deadMid = null;
     this.bufDeadP = this._buf(this.bufDeadP, new Float32Array(DP)); this.bufDeadC = this._buf(this.bufDeadC, new Float32Array(DC));
