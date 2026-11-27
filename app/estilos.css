@@ -191,7 +191,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .rp-vol { font-size: 30px; font-weight: 800; }
   .rp-final { border: 2px solid var(--ocre); }
   .rp-sub { font-size: 11px; color: #7a5520; margin-bottom: 4px; }
-  .rp-img { background: #171c26; }
+  .rp-img { background: #fff; }
   .rp-img.rp-w { background: #fff; }
   .rp-break { break-before: page; }
   .rp-img { width: 100%; border-radius: 4px; display: block; }
@@ -262,4 +262,13 @@ table.aforo tr.sel td { background: #fbf0dc; font-weight: 700; }
   .rp-aforo td { text-align: right; }
   .rp-fotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .rp-fotos img { width: 100%; max-height: 240px; object-fit: contain; border-radius: 4px; }
+}
+
+/* ---------- v2.1: clase de volqueta, foto en la primera página */
+.clasesel { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; flex: 1; }
+.clasesel select { font-size: 16px; font-weight: 700; color: var(--navy); padding: 9px 12px; border: 2px solid var(--brand); background: var(--brand-l); min-width: 300px; }
+.clasesel span { font-size: 13px; color: var(--muted); }
+@media print {
+  .rp-col { display: grid; gap: 12px; align-content: start; }
+  .rp-foto1 img { width: 100%; max-height: 250px; object-fit: contain; border-radius: 4px; display: block; }
 }

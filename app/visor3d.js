@@ -5,7 +5,7 @@
 
   const VS_PTS = `
     attribute vec3 p; attribute vec3 c; attribute float d;
-    uniform mat4 m; uniform float s; uniform int mode; uniform float hmax;
+    uniform mat4 m; uniform float s; uniform int mode; uniform float hmax; uniform float light;
     varying vec3 vc;
     // escala de calor amarillo → naranja → rojo
     vec3 ramp(float t){ t=clamp(t,0.0,1.0);
@@ -19,7 +19,7 @@
         if (d < -32000.0) vc = mix(c, vec3(0.5), 0.75) * 0.7;
         else {
           float a = abs(d * 0.0001);                                // magnitud de la deformación (m)
-          vec3 base = vec3(0.89,0.90,0.89);
+          vec3 base = light > 0.5 ? vec3(0.70,0.72,0.71) : vec3(0.89,0.90,0.89);   // fondo claro: gris más oscuro para que contraste
           vc = a < 0.005 ? base : mix(base, ramp((a - 0.005) / 0.025), clamp((a - 0.005) / 0.006, 0.0, 1.0));
         }
       } else vc = c;
@@ -195,7 +195,8 @@
     const w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
-    gl.clearColor(0.09, 0.11, 0.15, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const bg = this.bg || [0.09, 0.11, 0.15];      // this.bg = [r,g,b] para capturas con fondo claro (reporte)
+    gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (!this.nPts) return;
     const s = this.state, t = s.target, cp = Math.cos(s.pitch);
     const eye = [t[0] + s.dist * cp * Math.sin(s.yaw), t[1] + s.dist * Math.sin(s.pitch), t[2] + s.dist * cp * Math.cos(s.yaw)];
@@ -210,6 +211,7 @@
       gl.uniform1f(gl.getUniformLocation(p, 's'), this.opt.size * dpr);
       gl.uniform1i(gl.getUniformLocation(p, 'mode'), this.opt.colorMode);
       gl.uniform1f(gl.getUniformLocation(p, 'hmax'), this.hmax);
+      gl.uniform1f(gl.getUniformLocation(p, 'light'), this.bg ? 1 : 0);
       this._attr(p, 'p', this.bufPos, 3, gl.SHORT, false);
       this._attr(p, 'c', this.bufCol, 3, gl.UNSIGNED_BYTE, true);
       this._attr(p, 'd', this.bufDev, 1, gl.SHORT, false);

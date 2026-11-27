@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cubicación LIDAR · Volquetas y tractomulas</title>
 <link rel="icon" href="logo.png">
-<link rel="stylesheet" href="estilos.css?v=2.0.3">
+<link rel="stylesheet" href="estilos.css?v=2.1.0">
 </head>
 <body>
 <header class="top">
@@ -24,10 +24,15 @@
 <!-- ============================================================ NUEVA CUBICACIÓN -->
 <main id="pNueva" class="page">
   <section class="card tipocard">
-    <h2 style="margin:0">Tipo de vehículo</h2>
-    <div class="tiposel" id="segTipo">
-      <button data-tipo="volqueta" class="active"><b>Volqueta sencilla</b><span>un volco · un escaneo</span></button>
-      <button data-tipo="tractomula"><b>Tractomula · doble volco</b><span>tráiler con dos volcos · se cubica cada uno y se suma</span></button>
+    <h2 style="margin:0">Tipo de volqueta</h2>
+    <div class="clasesel">
+      <select id="selClase" aria-label="Tipo de volqueta">
+        <option value="dobletroque">Volqueta doble troque</option>
+        <option value="cuatromanos">Volqueta cuatromanos</option>
+        <option value="articulada">Volqueta articulada (tractomula · doble volco)</option>
+        <option value="sencilla">Volqueta sencilla</option>
+      </select>
+      <span id="claseDesc"></span>
     </div>
   </section>
 
@@ -292,7 +297,7 @@
       <h2>Historial y control de vehículos cubicados</h2>
       <div class="row">
         <input id="hSearch" type="search" placeholder="Buscar placa, empresa, conductor, C.C.…" style="width:250px">
-        <select id="hTipo"><option value="">Todos los tipos</option><option value="volqueta">Volquetas</option><option value="tractomula">Tractomulas</option></select>
+        <select id="hTipo"><option value="">Todos los tipos</option><option value="dobletroque">Doble troque</option><option value="cuatromanos">Cuatromanos</option><option value="articulada">Articuladas (tractomula)</option><option value="sencilla">Sencillas</option></select>
         <select id="hEstado"><option value="">Todos los estados</option><option>Bueno</option><option>Regular</option><option>Con daños</option></select>
         <select id="hVig"><option value="">Toda vigencia</option><option value="ok">Vigentes</option><option value="soon">Por vencer</option><option value="exp">Vencidas</option></select>
         <label class="chk" title="Muestra solo la cubicación más reciente de cada placa"><input type="checkbox" id="hLast"> solo la última por placa</label>
@@ -354,11 +359,11 @@
 <div id="report"></div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.0.3"></script>
-<script src="estado.js?v=2.0.3"></script>
-<script src="registro.js?v=2.0.3"></script>
-<script src="visor3d.js?v=2.0.3"></script>
-<script src="graficos.js?v=2.0.3"></script>
-<script src="app.js?v=2.0.3"></script>
+<script src="cubicaje.js?v=2.1.0"></script>
+<script src="estado.js?v=2.1.0"></script>
+<script src="registro.js?v=2.1.0"></script>
+<script src="visor3d.js?v=2.1.0"></script>
+<script src="graficos.js?v=2.1.0"></script>
+<script src="app.js?v=2.1.0"></script>
 </body>
 </html>
