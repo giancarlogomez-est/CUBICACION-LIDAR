@@ -942,6 +942,7 @@
     try {
       v.bg = cfg.bg || null;
       if (cfg.view) { v.home(); if (cfg.view !== 'home') v.preset(cfg.view); }
+      if (cfg.zoom) v.state.dist *= cfg.zoom;      // < 1 acerca la cámara: el modelo llena el cuadro del reporte
       Object.assign(v.opt, cfg.opt || {});
       if (cfg.showDead != null) v.showDead = cfg.showDead;
       if (cfg.drop != null) v._buildFill(cfg.drop);
@@ -952,6 +953,7 @@
     }
   }
   const tr = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+  const RP_ZOOM = 0.72;         // acercamiento de los modelos 3D en el reporte
   const RP_BG = [1, 1, 1];      // fondo blanco para los modelos 3D del reporte impreso
   /** Secciones del reporte para un volco (deja ese volco seleccionado en pantalla mientras captura) */
   function unitReport(i, f) {
@@ -959,9 +961,9 @@
     const u = cur(), s = u.summary, b = s.breakdown, c = u.condition, F = u.fill, tm = isTM();
     const fullDrop = F.pct >= 99.95 ? 0 : F.toRim;
     // 1) volco solo (nube, color real) · 2) volco con el llenado asignado · 3) golpes y deformaciones
-    const imgVolco = snapshotWith(viewer, { bg: RP_BG, view: 'home', opt: { points: true, fill: false, colorMode: 0, size: 2 } }, 900);
-    const imgFill = snapshotWith(viewer, { bg: RP_BG, view: 'home', opt: { points: true, fill: true, colorMode: 0, fillAlpha: 1 }, drop: fullDrop }, 900);
-    const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
+    const imgVolco = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', opt: { points: true, fill: false, colorMode: 0, size: 2 } }, 900);
+    const imgFill = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', opt: { points: true, fill: true, colorMode: 0, fillAlpha: 1 }, drop: fullDrop }, 900);
+    const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, zoom: 0.88, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
     G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition();
     const png = id => $(id).toDataURL('image/png');
     const D = Visor3D.deadShapeOf(u), m = manualOf(f, i), d = m ? (s.volume - m) / m * 100 : null;
