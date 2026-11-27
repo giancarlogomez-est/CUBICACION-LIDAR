@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const fmt = (v, d = 2) => (v == null || !isFinite(v)) ? '—' : Number(v).toLocaleString('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const fmt = (v, d = 2) => (v == null || !isFinite(v)) ? '—' : Number(Math.abs(v) < 0.5 / 10 ** d ? 0 : v).toLocaleString('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d });
   const fpct = p => fmt(p, p % 1 ? 1 : 0);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tick = () => new Promise(r => setTimeout(r, 30));

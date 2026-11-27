@@ -174,7 +174,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* ---------- reporte de impresión */
 #report { display: none; }
 @media print {
-  @page { size: letter; margin: 12mm; }
+  /* Al definir cajas de margen propias, el navegador deja de imprimir su encabezado y pie
+     (fecha, título, ruta del archivo). Solo queda el número de página. */
+  @page {
+    size: letter; margin: 12mm 12mm 14mm;
+    @top-left { content: ""; } @top-center { content: ""; } @top-right { content: ""; }
+    @bottom-left { content: ""; } @bottom-center { content: ""; }
+    @bottom-right { content: counter(page) " / " counter(pages); font: 9px "Segoe UI", sans-serif; color: #555; }
+  }
   body { background: #fff; }
   header.top, main.page { display: none !important; }
   #report { display: block; font-size: 11.5px; color: #000; }
