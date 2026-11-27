@@ -18,10 +18,10 @@
   const UNAME = ['Volco 1 · delantero', 'Volco 2 · trasero'];
   // Clase de volqueta → [nombre, módulo de cálculo, descripción]. La articulada es la tractomula de doble volco.
   const CLASES = {
-    dobletroque: ['Volqueta doble troque', 'volqueta', 'un volco · un escaneo'],
-    cuatromanos: ['Volqueta cuatromanos', 'volqueta', 'un volco · un escaneo'],
-    articulada: ['Volqueta articulada (tractomula)', 'tractomula', 'tráiler con dos volcos · se cubica cada uno y se suma'],
-    sencilla: ['Volqueta sencilla', 'volqueta', 'un volco · un escaneo'],
+    dobletroque: ['Volqueta doble troque', 'volqueta', 'eje tándem trasero · un volco · un escaneo'],
+    cuatromanos: ['Volqueta cuatromanos', 'volqueta', 'dos ejes direccionales y tándem trasero · un volco · un escaneo'],
+    articulada: ['Volqueta articulada (tractomula)', 'tractomula', 'cabezote y tráiler con dos volcos · se cubica cada uno y se suma'],
+    sencilla: ['Volqueta sencilla', 'volqueta', 'un solo eje trasero · un volco · un escaneo'],
   };
   /** Clase de un registro; los anteriores a esta versión no la tienen */
   const claseKey = (form, tipo) => (form && CLASES[form.clase]) ? form.clase : (tipo === 'tractomula' ? 'articulada' : 'sencilla');
@@ -665,39 +665,76 @@
   $('fillBoth').addEventListener('change', () => { if (S.rec && $('fillBoth').checked) applyFill(cur().fill.pct); });
 
   // ================================================================== esquema del tráiler (tractomula)
+  // Vista lateral esquemática: cabezote (eje direccional + tándem de tracción) a la izquierda y
+  // semirremolque con los dos volcos y su tándem trasero. Medidas en metros, x desde el bómper.
   let trainHits = [];
   function drawTrain() {
     if (!S.rec || !isTM()) return;
     const us = U(S.rec), cv = $('cvTrain'), { ctx, w, h } = G.setupCanvas(cv);
-    const GAP = 0.5, CAB = 2.6, lens = us.map(u => u.summary.length), deps = us.map(u => u.summary.depthCenter);
-    const tot = lens[0] + lens[1] + GAP + 0.9 + CAB, sc = Math.min((w - 40) / tot, (h - 74) / Math.max(...deps, 2.2));
-    const base = h - 40, x0 = (w - tot * sc) / 2; trainHits = [];
-    ctx.font = '600 12px Segoe UI';
-    // chasis, ruedas y cabezote (frente a la derecha)
-    ctx.fillStyle = '#39434d'; ctx.fillRect(x0, base, (lens[0] + lens[1] + GAP + 0.6) * sc, 6);
-    const wheel = x => { ctx.beginPath(); ctx.arc(x, base + 17, 11, 0, 7); ctx.fillStyle = '#1d242b'; ctx.fill(); ctx.beginPath(); ctx.arc(x, base + 17, 4, 0, 7); ctx.fillStyle = '#9aa5ad'; ctx.fill(); };
-    const xc = x0 + (lens[0] + lens[1] + GAP + 0.9) * sc;
-    ctx.fillStyle = '#5b6b78'; ctx.beginPath(); ctx.roundRect(xc, base - 1.9 * sc, CAB * sc, 1.9 * sc + 6, 8); ctx.fill();
-    ctx.fillStyle = '#cfe3f3'; ctx.fillRect(xc + CAB * sc * 0.45, base - 1.7 * sc, CAB * sc * 0.45, 0.75 * sc);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText('CABEZOTE', xc + CAB * sc / 2, base - 0.35 * sc);
-    [xc + 0.5 * sc, xc + (CAB - 0.5) * sc].forEach(wheel);
-    // volcos: el trasero (2) a la izquierda, el delantero (1) junto al cabezote
-    let x = x0;
-    for (const i of [1, 0]) {
-      const u = us[i], L = lens[i] * sc, H = deps[i] * sc, F = u.fill, sel = i === S.ui;
-      const fh = Math.max(0, Math.min(1, F.height / deps[i])) * H;
-      ctx.fillStyle = '#eef1ef'; ctx.fillRect(x, base - H, L, H);
-      ctx.fillStyle = F.pct >= 99.95 ? 'rgba(41,128,255,.55)' : '#cc8f40'; ctx.fillRect(x, base - fh, L, fh);
-      ctx.lineWidth = sel ? 3.5 : 1.5; ctx.strokeStyle = sel ? '#2f9a41' : '#39434d';
-      ctx.beginPath(); ctx.moveTo(x, base - H); ctx.lineTo(x, base); ctx.lineTo(x + L, base); ctx.lineTo(x + L, base - H - 0.15 * sc); ctx.stroke();
-      ctx.fillStyle = '#1b2420'; ctx.textAlign = 'center';
-      ctx.font = '700 12px Segoe UI'; ctx.fillText(UNAME[i].toUpperCase(), x + L / 2, base - H - 22);
-      ctx.font = '12px Segoe UI'; ctx.fillStyle = '#64706a'; ctx.fillText(`a ras ${fmt(u.summary.volume)} m³ · ${fmt(lens[i])} m`, x + L / 2, base - H - 7);
-      ctx.font = '800 15px Segoe UI'; ctx.fillStyle = fh > 30 ? '#fff' : '#1b2420';
-      ctx.fillText(`${fmt(F.volume)} m³ (${fpct(F.pct)} %)`, x + L / 2, fh > 30 ? base - fh / 2 + 5 : base - fh - 8);
-      [x + L * 0.25, x + L * 0.75].forEach(wheel);
-      trainHits.push({ i, x0: x, x1: x + L }); x += L + GAP * sc;
-    }
+    const lens = us.map(u => u.summary.length), deps = us.map(u => u.summary.depthCenter);
+    const T0 = 4.55, SEP = 0.4, DECK = 1.5, WR = 0.52;           // inicio del tráiler, separación entre volcos, altura de la plataforma, radio de rueda
+    const x1 = T0 + 0.15, x2 = x1 + lens[0] + SEP, TE = x2 + lens[1] + 0.15, maxH = DECK + Math.max(...deps, 1.4);
+    const sc = Math.min((w - 30) / (TE + 0.3), (h - 62) / (maxH + 0.1));
+    const ox = (w - (TE + 0.3) * sc) / 2, gy = h - 10;
+    const X = m => ox + m * sc, Y = m => gy - m * sc;
+    const rect = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(X(a), Y(d), (c - a) * sc, (d - b) * sc); };
+    const rrect = (a, b, c, d, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(X(a), Y(d), (c - a) * sc, (d - b) * sc, r); ctx.fill(); };
+    const wheel = x => {
+      ctx.beginPath(); ctx.arc(X(x), Y(WR), WR * sc, 0, 7); ctx.fillStyle = '#1d242b'; ctx.fill();
+      ctx.beginPath(); ctx.arc(X(x), Y(WR), WR * sc * 0.52, 0, 7); ctx.fillStyle = '#c9d1d6'; ctx.fill();
+      ctx.beginPath(); ctx.arc(X(x), Y(WR), WR * sc * 0.16, 0, 7); ctx.fillStyle = '#5b6770'; ctx.fill();
+    };
+    const guard = (xa, xb) => {      // guardabarros sobre un tándem
+      ctx.strokeStyle = '#39434d'; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(X(xa - WR - 0.12), Y(WR + 0.25)); ctx.lineTo(X(xa - WR + 0.05), Y(2 * WR + 0.12)); ctx.lineTo(X(xb + WR - 0.05), Y(2 * WR + 0.12)); ctx.lineTo(X(xb + WR + 0.12), Y(WR + 0.25)); ctx.stroke();
+    };
+    // suelo
+    ctx.strokeStyle = '#c5ccc8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(-0.3), gy + 0.5); ctx.lineTo(X(TE + 0.3), gy + 0.5); ctx.stroke();
+
+    // ---- tráiler: plataforma, cuello sobre la quinta rueda, patas de apoyo y tándem trasero
+    const a1 = TE - 2.45, a2 = TE - 1.15;
+    rect(T0, DECK - 0.22, TE, DECK, '#39434d');
+    rect(TE - 3.6, DECK - 0.5, TE - 0.25, DECK - 0.22, '#4a555f');                      // bastidor de la suspensión
+    rect(T0 + 2.75, 0.12, T0 + 2.9, DECK - 0.22, '#6b7781'); rect(T0 + 2.6, 0.05, T0 + 3.05, 0.14, '#6b7781');   // patas
+    rect(TE - 0.12, DECK - 0.75, TE, DECK - 0.22, '#c62828');                            // defensa y luces traseras
+    guard(a1, a2); wheel(a1); wheel(a2);
+
+    // ---- cabezote: bastidor, capó, cabina, escape, tanque, eje direccional y tándem de tracción
+    const CAB = '#f2a900', CABD = '#c98700', d1 = 5.15, d2 = 6.45;
+    rect(0.25, 0.72, 7.05, 1.0, '#39434d');                                              // bastidor
+    rect(d1 - 0.5, 1.0, d2 + 0.3, DECK - 0.22, '#5b6770');                               // quinta rueda
+    rrect(0.05, 0.55, 0.32, 1.05, 2, '#9aa5ad');                                         // bómper
+    rrect(0.28, 0.95, 2.35, 2.0, 5, CAB);                                                // capó
+    rect(0.28, 1.05, 0.5, 1.9, '#d7dde1');                                               // parrilla
+    ctx.strokeStyle = CABD; ctx.lineWidth = 1; for (let k = 1; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(X(0.3), Y(1.05 + k * 0.21)); ctx.lineTo(X(0.5), Y(1.05 + k * 0.21)); ctx.stroke(); }
+    rrect(2.25, 0.95, 3.95, 2.85, 6, CAB);                                               // cabina
+    rrect(2.25, 2.85, 3.95, 3.0, 3, CABD);                                               // visera / techo
+    ctx.fillStyle = '#cfe3f3'; ctx.beginPath();                                          // parabrisas y ventana
+    ctx.moveTo(X(2.4), Y(2.05)); ctx.lineTo(X(2.62), Y(2.7)); ctx.lineTo(X(3.55), Y(2.7)); ctx.lineTo(X(3.55), Y(2.05)); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = CABD; ctx.lineWidth = 1.5; ctx.strokeRect(X(2.95), Y(2.0), 0.85 * sc, 0.95 * sc);   // puerta
+    rect(3.98, 0.95, 4.14, 3.35, '#aeb8bf'); rect(3.95, 3.3, 4.17, 3.42, '#8894a0');     // escape
+    rrect(2.6, 0.5, 3.9, 0.95, 5, '#b9c2c8');                                            // tanque de combustible
+    ctx.fillStyle = CABD; ctx.beginPath(); ctx.arc(X(1.25), Y(WR), (WR + 0.16) * sc, Math.PI, 0); ctx.fill();    // guardabarros delantero
+    wheel(1.25); guard(d1, d2); wheel(d1); wheel(d2);
+
+    // ---- volcos sobre la plataforma: 1 = delantero (junto a la cabina), 2 = trasero
+    trainHits = [];
+    [[0, x1], [1, x2]].forEach(([i, x]) => {
+      const u = us[i], L = lens[i], D = deps[i], F = u.fill, sel = i === S.ui;
+      const fh = Math.max(0, Math.min(1, F.height / D)) * D, px = X(x), pw = L * sc, base = Y(DECK), ph = D * sc, fpx = fh * sc;
+      ctx.fillStyle = '#eef1ef'; ctx.fillRect(px, base - ph, pw, ph);
+      ctx.fillStyle = F.pct >= 99.95 ? '#7fb0f5' : '#cc8f40'; ctx.fillRect(px, base - fpx, pw, fpx);
+      ctx.strokeStyle = 'rgba(57,67,77,.35)'; ctx.lineWidth = 1;                         // nervios del volco
+      for (let k = 1; k * 0.8 < L - 0.2; k++) { ctx.beginPath(); ctx.moveTo(px + k * 0.8 * sc, base - ph); ctx.lineTo(px + k * 0.8 * sc, base); ctx.stroke(); }
+      ctx.lineWidth = sel ? 3.5 : 2; ctx.strokeStyle = sel ? '#2f9a41' : '#39434d';
+      ctx.beginPath(); ctx.moveTo(px, base - ph - 0.18 * sc); ctx.lineTo(px, base); ctx.lineTo(px + pw, base); ctx.lineTo(px + pw, base - ph); ctx.stroke();   // frente más alto hacia la cabina
+      ctx.textAlign = 'center';
+      ctx.font = '700 12px Segoe UI'; ctx.fillStyle = sel ? '#237a33' : '#1b2420'; ctx.fillText(UNAME[i].toUpperCase(), px + pw / 2, base - ph - 26);
+      ctx.font = '12px Segoe UI'; ctx.fillStyle = '#64706a'; ctx.fillText(`a ras ${fmt(u.summary.volume)} m³ · ${fmt(L)} m`, px + pw / 2, base - ph - 11);
+      ctx.font = '800 15px Segoe UI'; ctx.fillStyle = fpx > 30 ? '#fff' : '#1b2420';
+      ctx.fillText(`${fmt(F.volume)} m³ (${fpct(F.pct)} %)`, px + pw / 2, fpx > 30 ? base - fpx / 2 + 5 : base - fpx - 8);
+      trainHits.push({ i, x0: px, x1: px + pw });
+    });
     ctx.textAlign = 'left';
   }
   $('cvTrain').addEventListener('click', e => {
