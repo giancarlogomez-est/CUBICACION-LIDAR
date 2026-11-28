@@ -298,6 +298,13 @@ body.noscroll { overflow: hidden; }
 .sigfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sigfoot button { padding: 11px 20px; font-size: 15px; }
 
+/* ---------- v2.4: app instalable (aviso de instalar / actualizar) */
+.pwabar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 90; background: var(--navy); color: #fff;
+  border-radius: 12px; padding: 10px 12px 10px 16px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 28px rgba(0,0,0,.3);
+  font-size: 14px; max-width: calc(100% - 24px); }
+.pwabar button.small:not(.primary) { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); font-size: 16px; }
+@media print { .pwabar { display: none !important; } }
+
 /* ---------- v2.1: clase de volqueta, foto en la primera página */
 .clasesel { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; flex: 1; }
 .clasesel select { font-size: 16px; font-weight: 700; color: var(--navy); padding: 9px 12px; border: 2px solid var(--brand); background: var(--brand-l); min-width: 300px; }

@@ -1,0 +1,38 @@
+# Publica la carpeta app/ en GitHub Pages cada vez que se sube a main.
+# Las tabletas que tienen la app instalada ven "Hay una versión nueva · Actualizar".
+# Requisito (una sola vez, el dueño del repositorio): Settings → Pages → Source: "GitHub Actions".
+name: Publicar app
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/publicar.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar que la versión del service worker coincide con index.html
+        run: |
+          sw=$(grep -oP "VERSION = '\K[^']+" app/sw.js)
+          grep -q "app.js?v=$sw" app/index.html || { echo "::error::sw.js tiene VERSION $sw pero index.html usa otro ?v= . Sube las dos juntas."; exit 1; }
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app
+      - id: deploy
+        uses: actions/deploy-pages@v4

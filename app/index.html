@@ -4,8 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cubicación LIDAR · Volquetas y tractomulas</title>
-<link rel="icon" href="logo.png">
-<link rel="stylesheet" href="estilos.css?v=2.3.0">
+<link rel="icon" href="iconos/icono-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f9a41">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cubicación">
+<link rel="stylesheet" href="estilos.css?v=2.4.0">
 </head>
 <body>
 <header class="top">
@@ -373,12 +379,20 @@
   </div>
 </div>
 
+<!-- ============================================================ APP INSTALABLE -->
+<div id="pwaBar" class="pwabar hidden" role="status">
+  <span id="pwaMsg"></span>
+  <button id="pwaGo" class="primary small"></button>
+  <button id="pwaNo" class="small" title="Cerrar">×</button>
+</div>
+
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.3.0"></script>
-<script src="estado.js?v=2.3.0"></script>
-<script src="registro.js?v=2.3.0"></script>
-<script src="visor3d.js?v=2.3.0"></script>
-<script src="graficos.js?v=2.3.0"></script>
-<script src="app.js?v=2.3.0"></script>
+<script src="cubicaje.js?v=2.4.0"></script>
+<script src="estado.js?v=2.4.0"></script>
+<script src="registro.js?v=2.4.0"></script>
+<script src="visor3d.js?v=2.4.0"></script>
+<script src="graficos.js?v=2.4.0"></script>
+<script src="app.js?v=2.4.0"></script>
+<script src="pwa.js?v=2.4.0"></script>
 </body>
 </html>
