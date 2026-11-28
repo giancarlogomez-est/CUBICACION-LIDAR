@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cubicación LIDAR · Volquetas y tractomulas</title>
 <link rel="icon" href="logo.png">
-<link rel="stylesheet" href="estilos.css?v=2.2.4">
+<link rel="stylesheet" href="estilos.css?v=2.3.0">
 </head>
 <body>
 <header class="top">
@@ -147,6 +147,9 @@
         <div id="fotos" class="fotos"></div>
       </div>
       <label class="obs">Observaciones<textarea id="fObs" rows="2"></textarea></label>
+      <h3 class="subh">Firmas</h3>
+      <div id="firmas" class="firmas"></div>
+      <p class="note">Firma en la pantalla con el lápiz o el dedo. La firma acepta la cubicación final que muestra el resultado y sale en el reporte.</p>
       <datalist id="lstEmpresas"></datalist><datalist id="lstConductores"></datalist><datalist id="lstInspectores"></datalist>
     </section>
   </div>
@@ -358,12 +361,24 @@
 <!-- ============================================================ REPORTE (solo impresión) -->
 <div id="report"></div>
 
+<!-- ============================================================ FIRMA EN PANTALLA -->
+<div id="sigModal" class="sigmodal hidden" role="dialog" aria-modal="true" aria-labelledby="sigTitle">
+  <div class="sigbox">
+    <div class="sighead"><b id="sigTitle"></b><span id="sigSub"></span></div>
+    <canvas id="sigPad"></canvas>
+    <div class="sigfoot">
+      <span class="note">Firme dentro del recuadro con el lápiz o el dedo.</span>
+      <div class="row"><button id="sigClear">Borrar</button><button id="sigCancel">Cancelar</button><button id="sigOk" class="primary" disabled>Aceptar firma</button></div>
+    </div>
+  </div>
+</div>
+
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.2.4"></script>
-<script src="estado.js?v=2.2.4"></script>
-<script src="registro.js?v=2.2.4"></script>
-<script src="visor3d.js?v=2.2.4"></script>
-<script src="graficos.js?v=2.2.4"></script>
-<script src="app.js?v=2.2.4"></script>
+<script src="cubicaje.js?v=2.3.0"></script>
+<script src="estado.js?v=2.3.0"></script>
+<script src="registro.js?v=2.3.0"></script>
+<script src="visor3d.js?v=2.3.0"></script>
+<script src="graficos.js?v=2.3.0"></script>
+<script src="app.js?v=2.3.0"></script>
 </body>
 </html>

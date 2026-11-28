@@ -203,8 +203,11 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .rp-break { break-before: page; }
   .rp-img { width: 100%; border-radius: 4px; display: block; }
   .rp-full { grid-column: 1 / -1; }
-  .rp-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 34px; text-align: center; }
-  .rp-sign div { border-top: 1px solid #000; padding-top: 4px; }
+  .rp-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 24px; text-align: center; break-inside: avoid; }
+  .rp-sig img { display: block; height: 70px; max-width: 100%; object-fit: contain; margin: 0 auto -4px; }
+  .rp-sigsp { height: 70px; }
+  .rp-sigl { border-top: 1px solid #000; padding-top: 4px; }
+  .rp-sig small { display: block; font-size: 9px; color: #555; margin-top: 2px; }
 }
 
 /* ====================================================================== v2: tractomula, aforo, peso, vigencia */
@@ -270,6 +273,30 @@ table.aforo tr.sel td { background: #fbf0dc; font-weight: 700; }
   .rp-fotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .rp-fotos img { width: 100%; max-height: 240px; object-fit: contain; border-radius: 4px; }
 }
+
+/* ---------- v2.3: firmas en pantalla (lápiz o dedo) */
+.firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .firmas { grid-template-columns: 1fr; } }
+.firma { border: 1px dashed #b7c4bc; border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; }
+.firma.ok { border-style: solid; border-color: var(--brand); background: #f6fbf7; }
+.firma.stale { border-color: var(--warn); background: #fff6e6; }
+.firma .flbl { font-size: 13px; color: var(--muted); font-weight: 600; }
+.firma .flbl b { color: var(--ink); }
+.firma img { height: 64px; max-width: 100%; object-fit: contain; object-position: left; background: #fff; border-radius: 6px; }
+.firma .fempty { height: 64px; display: grid; place-items: center; color: #9aa59f; font-size: 13px; border-bottom: 1px solid var(--line); }
+.firma .fmeta { font-size: 12px; color: var(--muted); }
+.firma.stale .fmeta { color: var(--warn); font-weight: 600; }
+.firma button { padding: 10px 16px; }
+body.noscroll { overflow: hidden; }
+.sigmodal { position: fixed; inset: 0; z-index: 100; background: rgba(15, 22, 28, .6); display: grid; place-items: center; padding: 16px; }
+.sigbox { background: #fff; border-radius: 14px; width: min(1000px, 100%); display: grid; gap: 10px; padding: 16px 18px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.sighead { display: grid; gap: 2px; }
+.sighead b { font-size: 18px; color: var(--navy); }
+.sighead span { font-size: 13.5px; color: var(--muted); }
+#sigPad { width: 100%; height: min(44vh, 340px); display: block; border: 2px solid var(--line); border-radius: 10px; touch-action: none; cursor: crosshair;
+  background: #fff linear-gradient(#fff, #fff) no-repeat; background-image: linear-gradient(to right, #c9d1cc 50%, transparent 0); background-size: 14px 1px; background-repeat: repeat-x; background-position: 0 78%; }
+.sigfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sigfoot button { padding: 11px 20px; font-size: 15px; }
 
 /* ---------- v2.1: clase de volqueta, foto en la primera página */
 .clasesel { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; flex: 1; }

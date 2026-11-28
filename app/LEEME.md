@@ -25,8 +25,15 @@ Aplicativo local (sin instalación ni internet). Abrir `index.html` con doble cl
    - **Peso estimado**: cubicación final × densidad suelta; avisa si supera la carga máxima.
 4. **Estado del volco**: mapa de golpes y deformaciones (piso, paredes y compuerta) con calificación
    indicativa (Bueno / Regular / Con daños) y lista de golpes con ubicación.
-5. **Guardar cubicación** → queda en **Historial y control**. **Imprimir reporte / PDF** genera el reporte
-   con logo, datos, 3D, cortes, aforo, fotos y estado (en tractomula, una sección por volco).
+5. **Firmas** (en el formulario, debajo de Observaciones): *Firmar* abre un recuadro donde el conductor
+   y quien cubica firman en la pantalla con el lápiz o el dedo (con lápiz el trazo sigue la presión).
+   - Antes de firmar hay que cargar el escaneo, asignar el llenado y escribir el nombre de quien firma.
+   - La firma **acepta la cubicación final de ese momento**. Si después cambia el llenado o se recalcula,
+     la firma queda marcada en naranja y **no sale en el reporte** hasta firmar de nuevo.
+   - Se guarda con el registro (historial y archivo `.cubicaje`) con su fecha y hora.
+6. **Guardar cubicación** → queda en **Historial y control**. **Imprimir reporte / PDF** genera el reporte
+   con logo, datos, 3D, cortes, aforo, fotos, estado y las firmas sobre su línea (en tractomula, una
+   sección por volco).
 
 ## Si no deja cargar la carpeta del escaneo
 Si aparece "El navegador no pudo leer los archivos del escaneo" (o *A requested file or directory could not

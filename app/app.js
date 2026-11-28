@@ -34,7 +34,7 @@
      ui     = volco que se está viendo (0 = delantero / único, 1 = trasero)
      slots  = escaneos cargados en esta sesión (permiten recalcular): [{ cloud, capture, label }]
      saved  = el registro actual está guardado sin cambios pendientes */
-  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], saved: false, photos: [], curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
+  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], saved: false, photos: [], firmas: { conductor: null, inspector: null }, curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
   const isTM = () => S.tipo === 'tractomula';
   const cur = () => { if (!S.rec) return null; const us = U(S.rec); return us[Math.min(S.ui, us.length - 1)]; };
   const total = () => isTM() ? S.rec.fill : cur().fill;      // llenado del vehículo completo
@@ -115,7 +115,7 @@
     S.rec = null; S.slots = [null, null]; S.ui = 0; S.saved = false; S.prev = null;
     $('resultCard').classList.add('hidden'); $('condCard').classList.add('hidden');
     $('btnRecalc').disabled = true; $('dupWarn').innerHTML = ''; setStatus('');
-    setPhotos([]); updateDropStates();
+    setPhotos([]); setFirmas({}); updateDropStates();
   }
   const okDiscard = msg => !S.rec || S.saved || confirm('Hay una cubicación sin guardar. ' + msg);
   $('selClase').addEventListener('change', () => {
@@ -276,7 +276,7 @@
       const rec = isTM() ? Registro.buildDual(units, readForm()) : Object.assign(Registro.build0(readForm()), units[0]);
       if (keep) { rec.id = keep.id; rec.createdAt = keep.createdAt; }
       U(rec).forEach((u, i) => { if (pcts[i] != null) u.fill = { pct: pcts[i] }; });   // al recalcular se conserva el % asignado
-      rec.photos = S.photos.slice(); rec.photo = S.photos[0] || null;
+      rec.photos = S.photos.slice(); rec.photo = S.photos[0] || null; rec.firmas = Object.assign({}, S.firmas);
       S.rec = Registro.hydrate(rec);
     } catch (e) { console.error(e); setStatus('Error en el cálculo: ' + e.message, 'err'); return; }
     S.saved = false;
@@ -357,7 +357,7 @@
     const name = (capture && capture.name || '').toUpperCase();
     const keep = { inspector: $('fInspector').value, material: $('fMaterial').value, densidad: $('fDensidad').value };
     writeForm(Object.assign(keep, isTM() ? { placaRemolque: name.replace(/[-_ ][12]$/, '') } : { placa: name }, { fecha: today() }));
-    touched = [false, false]; setPhotos([]);
+    touched = [false, false]; setPhotos([]); setFirmas({});
   }
   let touched = [false, false];     // el usuario escribió el volumen manual (no recalcular L × A × H)
   [['fLargo', 'fAncho', 'fAlto', 'fVolManual'], ['fLargo2', 'fAncho2', 'fAlto2', 'fVolManual2']].forEach((ids, i) => {
@@ -394,6 +394,104 @@
     $('fotos').querySelectorAll('button').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.i, 1); setPhotos(S.photos, true); });
     if (S.rec) { S.rec.photos = list.slice(); S.rec.photo = list[0] || null; if (dirty) markDirty(); }
   }
+  // ================================================================== firmas en pantalla
+  // rec.firmas = { conductor, inspector }: { img (PNG transparente), at (ISO), vol (m³ aceptados), nombre, cc }
+  // La firma acepta la cubicación final del momento: si después cambia, deja de valer y se pide firmar de nuevo.
+  const FIRMAS = { conductor: 'Conductor', inspector: 'Cubicado por' };
+  const fmtDT = iso => new Date(iso).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' });
+  function firmaVol() { try { return S.rec ? Math.round(total().volume * 1000) / 1000 : null; } catch (e) { return null; } }
+  const firmaVigente = x => !!x && (x.vol == null || firmaVol() == null || Math.abs(x.vol - firmaVol()) < 0.0005);
+  function setFirmas(obj, dirty) {
+    S.firmas = Object.assign({ conductor: null, inspector: null }, obj || {});
+    if (S.rec) { S.rec.firmas = Object.assign({}, S.firmas); if (dirty) markDirty(); }
+    renderFirmas();
+  }
+  function renderFirmas() {
+    const names = { conductor: $('fConductor').value.trim(), inspector: $('fInspector').value.trim() };
+    $('firmas').innerHTML = Object.entries(FIRMAS).map(([k, lbl]) => {
+      const x = S.firmas[k], stale = x && !firmaVigente(x);
+      const who = x ? x.nombre : names[k];
+      return `<div class="firma${x ? ' ok' : ''}${stale ? ' stale' : ''}">
+        <div class="flbl">${lbl}${who ? ': <b>' + esc(who) + '</b>' : ''}</div>
+        ${x ? `<img src="${x.img}" alt="Firma · ${esc(lbl)}">
+          <div class="fmeta">${stale ? `⚠ Firmó ${fmt(x.vol)} m³ y la cubicación cambió a ${fmt(firmaVol())} m³. Debe firmar de nuevo.`
+            : `Firmado ${fmtDT(x.at)}${x.vol != null ? ' · acepta ' + fmt(x.vol) + ' m³' : ''}`}</div>`
+          : '<div class="fempty">Sin firma</div>'}
+        <div class="row"><button class="${x && !stale ? '' : 'primary'}" data-sign="${k}">✍ ${x ? 'Volver a firmar' : 'Firmar'}</button>${x ? `<button class="danger small" data-unsign="${k}">Quitar</button>` : ''}</div>
+      </div>`;
+    }).join('');
+    $('firmas').querySelectorAll('[data-sign]').forEach(b => b.onclick = () => openSign(b.dataset.sign));
+    $('firmas').querySelectorAll('[data-unsign]').forEach(b => b.onclick = () => {
+      if (!confirm(`¿Quitar la firma de "${FIRMAS[b.dataset.unsign]}"?`)) return;
+      S.firmas[b.dataset.unsign] = null; setFirmas(S.firmas, true);
+    });
+  }
+  ['fConductor', 'fInspector'].forEach(id => $(id).addEventListener('input', () => renderFirmas()));
+
+  // ---- recuadro de firma (pointer events: lápiz, dedo o mouse; el lápiz usa la presión)
+  const sigCv = $('sigPad'), sigCtx = sigCv.getContext('2d');
+  let sigKey = null, sigLast = null, sigBox = null, sigWho = null;
+  function openSign(k) {
+    if (!S.rec) { alert('Primero carga el escaneo y asigna el llenado: la firma acepta ese resultado.'); return; }
+    const inp = k === 'conductor' ? $('fConductor') : $('fInspector'), name = inp.value.trim();
+    if (!name) { alert(`Escribe el nombre ${k === 'conductor' ? 'del conductor' : 'de quien cubica'} antes de firmar.`); inp.focus(); return; }
+    const f = readForm(), cc = k === 'conductor' ? f.cc : '';
+    sigKey = k; sigWho = { nombre: name, cc };
+    $('sigTitle').textContent = `${FIRMAS[k]}: ${name}${cc ? ' · C.C. ' + cc : ''}`;
+    $('sigSub').textContent = `Acepta la cubicación final de ${fmt(firmaVol())} m³ · placa ${f.placa || '—'}${isTM() && f.placaRemolque ? ' / ' + f.placaRemolque : ''} · ${fmtDate(f.fecha)}`;
+    $('sigModal').classList.remove('hidden'); document.body.classList.add('noscroll');
+    sizePad();
+  }
+  function closeSign() { $('sigModal').classList.add('hidden'); document.body.classList.remove('noscroll'); sigKey = null; sigLast = null; }
+  function sizePad() {
+    const r = sigCv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    sigCv.width = Math.round(r.width * dpr); sigCv.height = Math.round(r.height * dpr);
+    sigCtx.setTransform(dpr, 0, 0, dpr, 0, 0); sigCtx.lineCap = 'round'; sigCtx.lineJoin = 'round';
+    sigCtx.strokeStyle = sigCtx.fillStyle = '#0b1f4d';
+    sigBox = null; $('sigOk').disabled = true;
+  }
+  const sigPt = e => {
+    const r = sigCv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: e.pointerType === 'pen' && e.pressure > 0 ? 1 + e.pressure * 3.2 : 2.6 };
+  };
+  function sigGrow(p) {
+    const b = sigBox || (sigBox = { x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+    b.x0 = Math.min(b.x0, p.x); b.y0 = Math.min(b.y0, p.y); b.x1 = Math.max(b.x1, p.x); b.y1 = Math.max(b.y1, p.y);
+    $('sigOk').disabled = false;
+  }
+  sigCv.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    e.preventDefault(); try { sigCv.setPointerCapture(e.pointerId); } catch (err) { /* sin captura: el trazo sigue igual */ }
+    const p = sigLast = sigPt(e);
+    sigCtx.beginPath(); sigCtx.arc(p.x, p.y, p.w / 2, 0, Math.PI * 2); sigCtx.fill(); sigGrow(p);
+  });
+  sigCv.addEventListener('pointermove', e => {
+    if (!sigLast) return;
+    e.preventDefault();
+    const co = e.getCoalescedEvents ? e.getCoalescedEvents() : [];   // puntos intermedios del lápiz (trazo más fino)
+    for (const ev of (co.length ? co : [e])) {
+      const p = sigPt(ev), q = sigLast;
+      sigCtx.lineWidth = (p.w + q.w) / 2; sigCtx.beginPath(); sigCtx.moveTo(q.x, q.y); sigCtx.lineTo(p.x, p.y); sigCtx.stroke();
+      sigGrow(p); sigLast = p;
+    }
+  });
+  ['pointerup', 'pointercancel'].forEach(t => sigCv.addEventListener(t, () => { sigLast = null; }));
+  $('sigClear').onclick = () => { sigCtx.clearRect(0, 0, sigCv.width, sigCv.height); sigBox = null; $('sigOk').disabled = true; };
+  $('sigCancel').onclick = closeSign;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && sigKey) closeSign(); });
+  window.addEventListener('resize', () => { if (sigKey && !sigBox) sizePad(); });   // girar la tablet antes de firmar
+  $('sigOk').onclick = () => {
+    if (!sigBox || !sigKey) return;
+    const dpr = sigCv.width / sigCv.getBoundingClientRect().width, m = 10;
+    const x0 = Math.max(0, (sigBox.x0 - m) * dpr), y0 = Math.max(0, (sigBox.y0 - m) * dpr);
+    const x1 = Math.min(sigCv.width, (sigBox.x1 + m) * dpr), y1 = Math.min(sigCv.height, (sigBox.y1 + m) * dpr);
+    const w = x1 - x0, h = y1 - y0, k = Math.min(1, 700 / w, 240 / h);
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(sigCv, x0, y0, w, h, 0, 0, c.width, c.height);
+    S.firmas[sigKey] = Object.assign({ img: c.toDataURL('image/png'), at: new Date().toISOString(), vol: firmaVol() }, sigWho);
+    setFirmas(S.firmas, true); closeSign();
+  };
+
   function shrinkImage(file, maxSide, type) {
     return new Promise((res, rej) => {
       const img = new Image(), url = URL.createObjectURL(file);
@@ -415,7 +513,7 @@
     // permiso de la carpeta de respaldo: se pide de inmediato (requiere el clic del usuario)
     const folder = await Registro.getFolder();
     const folderOk = folder ? await Registro.folderReady(folder, true).catch(() => false) : false;
-    S.rec.form = f; S.rec.tipo = S.tipo; S.rec.photos = S.photos.slice(); S.rec.photo = S.photos[0] || null; S.rec.savedAt = new Date().toISOString();
+    S.rec.form = f; S.rec.tipo = S.tipo; S.rec.photos = S.photos.slice(); S.rec.photo = S.photos[0] || null; S.rec.firmas = Object.assign({}, S.firmas); S.rec.savedAt = new Date().toISOString();
     Registro.aggregate(S.rec);
     try {
       if (viewer) S.rec.thumb = viewer.snapshot(320);   // miniatura con el llenado asignado
@@ -437,7 +535,7 @@
     const rec = await Registro.get(id); if (!rec) { alert('No se encontró el registro.'); return; }
     S.slots = [null, null]; S.rec = null; setClase(claseKey(rec.form, rec.tipo));
     S.rec = rec; S.ui = 0; S.saved = true;
-    writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice());
+    writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice()); setFirmas(rec.firmas);
     const o = U(rec)[0].opts;
     $('optPlane').value = o.planeMode; $('optTail').checked = !!o.limitTailgate; $('optDead').checked = o.deadZone !== false; $('optCell').value = String(o.cell);
     const ps = U(rec).map(u => u.fill ? u.fill.pct : 100);
@@ -497,7 +595,7 @@
     Registro.aggregate(rec);
     selectUnit(Math.min(S.ui, U(rec).length - 1));
     S.shown = rec;
-    renderSaveState();
+    renderSaveState(); renderFirmas();
   }
   /** Muestra un volco: 3D, cortes, desglose, detalle, estado y aforo */
   function selectUnit(i) {
@@ -603,7 +701,7 @@
     const both = isTM() && $('fillBoth').checked;
     U(S.rec).forEach((u, i) => { if (i === S.ui || both) u.fill = fillFor(pct, i); });
     Registro.aggregate(S.rec);
-    syncFill(src); markDirty();
+    syncFill(src); markDirty(); renderFirmas();
   }
   function syncFill(src) {
     const rec = S.rec, F = cur().fill;
@@ -1008,6 +1106,15 @@
     if (!S.rec) return;
     const rec = S.rec, f = readForm(), tm = isTM(), us = U(rec), keep = S.ui;
     rec.form = f; Registro.aggregate(rec);
+    // firmas: solo salen las que aceptaron la cubicación final actual
+    const firmas = rec.firmas || {}, viejas = Object.keys(FIRMAS).filter(k => firmas[k] && !firmaVigente(firmas[k]));
+    if (viejas.length && !confirm(`La cubicación cambió después de firmar (${viejas.map(k => FIRMAS[k]).join(', ')}).\n` +
+      'Esas firmas NO saldrán en el reporte. ¿Imprimir así?\n\n(Cancelar para volver y firmar de nuevo.)')) return;
+    const sigBlock = (k, txt) => {
+      const x = firmas[k], ok = x && firmaVigente(x);
+      return `<div class="rp-sig">${ok ? `<img src="${x.img}" alt="">` : '<div class="rp-sigsp"></div>'}<div class="rp-sigl">${txt}</div>` +
+        (ok ? `<small>Firmado en tableta ${fmtDT(x.at)} · acepta ${fmt(x.vol)} m³</small>` : '') + '</div>';
+    };
     const T = total(), s = rec.summary, v = vigOf(f.fecha), mt = manualTotal(f, S.tipo), d = mt ? (s.volume - mt) / mt * 100 : null, peso = pesoInfo(f, T.volume, s.volume);
     // gráficos 2D: se abren y redibujan aunque la sección "Planta y cortes" esté plegada
     const cuts = document.querySelector('.cuts'), wasOpen = cuts.open; cuts.open = true;
@@ -1049,7 +1156,7 @@
         ${fotos.length > 1 ? `<div class="rp-box rp-full"><h3>Más fotos del vehículo</h3><div class="rp-fotos">${fotos.slice(1).map(p => `<img src="${p}">`).join('')}</div></div>` : ''}
         ${f.obs ? `<div class="rp-box rp-full"><h3>Observaciones</h3>${esc(f.obs)}</div>` : ''}
       </div>
-      <div class="rp-sign"><div>Cubicado por: ${esc(f.inspector)}</div><div>Conductor: ${esc(f.conductor)} · C.C. ${esc(f.cc)}</div></div>`;
+      <div class="rp-sign">${sigBlock('inspector', `Cubicado por: ${esc(f.inspector)}`)}${sigBlock('conductor', `Conductor: ${esc(f.conductor)} · C.C. ${esc(f.cc)}`)}</div>`;
     // esperar a que todas las imágenes estén listas antes de abrir la impresión
     // (decode() no sirve aquí: el reporte está oculto en pantalla y nunca resuelve)
     await Promise.all([...$('report').querySelectorAll('img')].map(im => im.complete ? null :
