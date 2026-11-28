@@ -6,6 +6,9 @@ Aplicativo local (sin instalación ni internet). Abrir `index.html` con doble cl
 0. **Tipo de vehículo**: *Volqueta sencilla* o *Tractomula · doble volco*.
 1. **Escaneo**: escanear el interior del volco con SiteScape (piso, paredes, compuerta y frente completos)
    y arrastrar la **carpeta completa** exportada al recuadro (o "Seleccionar carpeta…").
+   - **En tableta o celular** (el navegador no deja elegir carpetas): botón **"ZIP o archivos…"** y elegir
+     el **ZIP** del escaneo, o `capture.json` y `Cloud.log` juntos (mantener presionado para elegir varios).
+     En el PC también se puede usar ese botón o arrastrar el ZIP.
    - **Tractomula**: elegir cómo se escaneó el tráiler.
      - *Un escaneo por cada volco (recomendado)*: arrastrar el del **volco 1 (delantero, junto al cabezote)**
        y el del **volco 2 (trasero)** en su recuadro.

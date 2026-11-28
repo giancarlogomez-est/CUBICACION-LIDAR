@@ -144,18 +144,22 @@
   // ================================================================== carga del escaneo
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
+  // Tableta / celular (Android, iPhone): el navegador no deja elegir carpetas → ZIP o archivos sueltos
+  const MOVIL = typeof window.showDirectoryPicker !== 'function' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
+  document.body.classList.toggle('movil', MOVIL);
   document.querySelectorAll('.dropz').forEach(z => {
-    const slot = +z.dataset.slot, inp = z.querySelector('input[type=file]');
-    inp.addEventListener('change', async ev => {
-      const files = ev.target.files; if (!files || !files.length) return;
-      const folder = (files[0].webkitRelativePath || '').split('/')[0] || 'carpeta';
+    const slot = +z.dataset.slot;
+    z.querySelectorAll('input[type=file]').forEach(inp => inp.addEventListener('change', async ev => {
+      const files = [...(ev.target.files || [])]; ev.target.value = ''; if (!files.length) return;
+      const zip = files.length === 1 && /\.zip$/i.test(files[0].name) ? files[0].name.replace(/\.zip$/i, '') : '';
+      const folder = zip || (files[0].webkitRelativePath || '').split('/')[0] || 'escaneo';
       await loadScan(slot, () => Cubicaje.loadFromFiles(files), folder);
-      ev.target.value = '';
-    });
+    }));
     ['dragenter', 'dragover'].forEach(t => z.addEventListener(t, e => { e.preventDefault(); z.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(t => z.addEventListener(t, () => z.classList.remove('over')));
     // Botón: selector de carpetas moderno (File System Access); si no existe, el <input webkitdirectory>
-    z.querySelector('label.btn').addEventListener('click', async ev => {
+    z.querySelector('label.dz-carpeta').addEventListener('click', async ev => {
       if (typeof window.showDirectoryPicker !== 'function') return;
       ev.preventDefault();
       let h; try { h = await window.showDirectoryPicker({ id: 'cubicaje-escaneo', mode: 'read' }); } catch (e) { if (e.name !== 'AbortError') setStatus(readError(e), 'err'); return; }
@@ -167,7 +171,12 @@
       // ambas llamadas deben hacerse ya, dentro del evento; después el navegador invalida el elemento arrastrado
       const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
       const hp = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
-      if (entry && !entry.isDirectory) { setStatus('Arrastra la carpeta completa del escaneo (no archivos sueltos).', 'err'); return; }
+      // un ZIP o archivos sueltos (capture.json + Cloud.log) arrastrados
+      if (entry && !entry.isDirectory) {
+        const fs = [...e.dataTransfer.files];
+        const zip = fs.length === 1 && /\.zip$/i.test(fs[0].name) ? fs[0].name.replace(/\.zip$/i, '') : 'escaneo';
+        await loadScan(slot, () => Cubicaje.loadFromFiles(fs), zip); return;
+      }
       await loadScan(slot, async () => {
         // 1) API moderna: funciona al abrir la app con doble clic (file://), donde la antigua falla
         const h = await hp;

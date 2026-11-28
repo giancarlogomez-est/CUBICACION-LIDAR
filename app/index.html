@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.4.0">
+<link rel="stylesheet" href="estilos.css?v=2.5.0">
 </head>
 <body>
 <header class="top">
@@ -57,18 +57,26 @@
         <div class="dropz" data-slot="0">
           <div class="droptitle" id="dropTitle0"></div>
           <div class="dropicon">⬇</div>
-          <p><b>Arrastra aquí la carpeta</b> exportada de SiteScape<br><small>(debe contener <code>capture.json</code> y <code>Cloud.log</code>)</small></p>
-          <label class="btn primary">Seleccionar carpeta…
+          <p class="dz-pc"><b>Arrastra aquí la carpeta</b> exportada de SiteScape<br><small>(debe contener <code>capture.json</code> y <code>Cloud.log</code>)</small></p>
+          <p class="dz-movil"><b>Elige el ZIP</b> exportado de SiteScape<br><small>o los archivos <code>capture.json</code> y <code>Cloud.log</code> juntos (mantén presionado para elegir varios)</small></p>
+          <label class="btn primary dz-carpeta">Seleccionar carpeta…
             <input type="file" webkitdirectory directory multiple hidden>
+          </label>
+          <label class="btn dz-archivos">ZIP o archivos…
+            <input type="file" multiple hidden>
           </label>
           <div class="dropstate"></div>
         </div>
         <div class="dropz hidden" data-slot="1">
           <div class="droptitle">Volco 2 · trasero</div>
           <div class="dropicon">⬇</div>
-          <p><b>Arrastra aquí la carpeta</b> del segundo escaneo</p>
-          <label class="btn primary">Seleccionar carpeta…
+          <p class="dz-pc"><b>Arrastra aquí la carpeta</b> del segundo escaneo</p>
+          <p class="dz-movil"><b>Elige el ZIP</b> del segundo escaneo<br><small>o sus archivos <code>capture.json</code> y <code>Cloud.log</code></small></p>
+          <label class="btn primary dz-carpeta">Seleccionar carpeta…
             <input type="file" webkitdirectory directory multiple hidden>
+          </label>
+          <label class="btn dz-archivos">ZIP o archivos…
+            <input type="file" multiple hidden>
           </label>
           <div class="dropstate"></div>
         </div>
@@ -387,12 +395,12 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.4.0"></script>
-<script src="estado.js?v=2.4.0"></script>
-<script src="registro.js?v=2.4.0"></script>
-<script src="visor3d.js?v=2.4.0"></script>
-<script src="graficos.js?v=2.4.0"></script>
-<script src="app.js?v=2.4.0"></script>
-<script src="pwa.js?v=2.4.0"></script>
+<script src="cubicaje.js?v=2.5.0"></script>
+<script src="estado.js?v=2.5.0"></script>
+<script src="registro.js?v=2.5.0"></script>
+<script src="visor3d.js?v=2.5.0"></script>
+<script src="graficos.js?v=2.5.0"></script>
+<script src="app.js?v=2.5.0"></script>
+<script src="pwa.js?v=2.5.0"></script>
 </body>
 </html>

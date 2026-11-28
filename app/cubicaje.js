@@ -103,17 +103,87 @@
     return { xyz: xyz.subarray(0, 3 * k), rgb: rgb.subarray(0, 3 * k), count: k, blocks: chunks.length };
   }
 
-  /** Carga desde una lista de File (input con webkitdirectory) */
+  // ---------------------------------------------------------------- ZIP (tabletas Android)
+  /** Lector mínimo de ZIP (sin dependencias): lee solo el índice y descomprime solo lo que se pide.
+   *  Métodos 0 (guardado) y 8 (deflate, con DecompressionStream). Soporta ZIP64. */
+  async function zipIndex(file) {
+    const ab = async (a, b) => new Uint8Array(await file.slice(a, b).arrayBuffer());
+    const u16 = (u, o) => u[o] | (u[o + 1] << 8), u32 = (u, o) => (u[o] | (u[o + 1] << 8) | (u[o + 2] << 16) | (u[o + 3] << 24)) >>> 0;
+    const u64 = (u, o) => u32(u, o) + u32(u, o + 4) * 4294967296;
+    const tailStart = Math.max(0, file.size - 65558), tail = await ab(tailStart, file.size);
+    let e = -1; for (let i = tail.length - 22; i >= 0; i--) if (u32(tail, i) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('El archivo no es un ZIP válido.');
+    let count = u16(tail, e + 10), cdSize = u32(tail, e + 12), cdOff = u32(tail, e + 16);
+    if (cdOff === 0xFFFFFFFF || count === 0xFFFF) {             // ZIP64
+      const l = e - 20;
+      if (l >= 0 && u32(tail, l) === 0x07064b50) {
+        const z = await ab(u64(tail, l + 8), u64(tail, l + 8) + 56);
+        if (u32(z, 0) === 0x06064b50) { count = u64(z, 32); cdSize = u64(z, 40); cdOff = u64(z, 48); }
+      }
+    }
+    const cd = await ab(cdOff, cdOff + cdSize), dec = new TextDecoder(), out = [];
+    for (let p = 0, k = 0; k < count && p + 46 <= cd.length && u32(cd, p) === 0x02014b50; k++) {
+      const method = u16(cd, p + 10), nl = u16(cd, p + 28), xl = u16(cd, p + 30), cl = u16(cd, p + 32);
+      let csize = u32(cd, p + 20), size = u32(cd, p + 24), loc = u32(cd, p + 42);
+      const name = dec.decode(cd.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/');   // ZIP de Windows: "carpeta\archivo"
+      for (let x = p + 46 + nl, xe = x + xl; x + 4 <= xe;) {     // campo extra ZIP64
+        const id = u16(cd, x), sz = u16(cd, x + 2); let q = x + 4;
+        if (id === 1) {
+          if (size === 0xFFFFFFFF) { size = u64(cd, q); q += 8; }
+          if (csize === 0xFFFFFFFF) { csize = u64(cd, q); q += 8; }
+          if (loc === 0xFFFFFFFF) { loc = u64(cd, q); }
+        }
+        x += 4 + sz;
+      }
+      p += 46 + nl + xl + cl;
+      if (name.endsWith('/') || /(^|\/)__MACOSX\//.test(name) || /(^|\/)\._/.test(name)) continue;
+      out.push({ name, base: name.split('/').pop(), dir: name.slice(0, name.lastIndexOf('/') + 1), method, csize, size, loc });
+    }
+    const read = async en => {
+      const h = await ab(en.loc, en.loc + 30);
+      const start = en.loc + 30 + u16(h, 26) + u16(h, 28), blob = file.slice(start, start + en.csize);
+      if (en.method === 0) return new File([blob], en.base);
+      if (en.method !== 8) throw new Error('El ZIP usa una compresión no compatible (método ' + en.method + ').');
+      if (typeof DecompressionStream !== 'function') throw new Error('Este navegador no puede abrir ZIP. Actualiza Chrome.');
+      return new File([await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()], en.base);
+    };
+    return { entries: out, read };
+  }
+
+  /** Archivos del escaneo dentro de un ZIP: la carpeta que tiene capture.json (aunque esté en una subcarpeta) */
+  async function filesFromZip(file) {
+    const z = await zipIndex(file);
+    const caps = z.entries.filter(en => en.base.toLowerCase() === 'capture.json').sort((a, b) => a.dir.length - b.dir.length);
+    if (!caps.length) throw new Error('El ZIP no contiene capture.json. Debe ser la exportación de SiteScape.');
+    if (caps.length > 1) throw new Error('El ZIP contiene ' + caps.length + ' escaneos. Carga un ZIP por escaneo.');
+    const dir = caps[0].dir, capF = await z.read(caps[0]);
+    const capture = JSON.parse(await capF.text());
+    const want = [cloudFileName(capture), capture.icon_file_path || 'icon.png'].map(s => (dir + s).toLowerCase());
+    const files = [capF];
+    for (const en of z.entries) if (want.includes(en.name.toLowerCase())) files.push(await z.read(en));
+    return files;
+  }
+
+  /** Carga desde una lista de File: carpeta (webkitdirectory / selector), archivos sueltos o un ZIP */
   async function loadFromFiles(fileList) {
-    const files = Array.from(fileList);
+    let files = Array.from(fileList);
+    const isZip = f => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed';
+    if (!files.some(f => f.name.toLowerCase() === 'capture.json') && files.some(isZip)) {
+      const zips = files.filter(isZip);
+      if (zips.length > 1) throw new Error('Elegiste ' + zips.length + ' ZIP. Carga un escaneo a la vez.');
+      files = await filesFromZip(zips[0]);
+    }
+    const rel = f => f.webkitRelativePath || '';
     const byName = name => files.find(f => f.name.toLowerCase() === name.toLowerCase() &&
-      f.webkitRelativePath.split('/').length <= 2) || files.find(f => f.name.toLowerCase() === name.toLowerCase());
+      rel(f).split('/').length <= 2) || files.find(f => f.name.toLowerCase() === name.toLowerCase());
     const capF = byName('capture.json');
-    if (!capF) throw new Error('La carpeta no contiene capture.json. Selecciona la carpeta exportada de SiteScape.');
+    if (!capF) throw new Error(files.length === 1
+      ? 'Solo elegiste "' + files[0].name + '". Elige el ZIP del escaneo, o capture.json y Cloud.log juntos (mantén presionado para elegir varios).'
+      : 'No se encontró capture.json. Elige el ZIP exportado de SiteScape, o la carpeta, o los archivos capture.json y Cloud.log.');
     const capture = JSON.parse(await capF.text());
     const cloudName = cloudFileName(capture);
     const cloudF = byName(cloudName);
-    if (!cloudF) throw new Error('No se encontró ' + cloudName + ' en la carpeta.');
+    if (!cloudF) throw new Error('Falta ' + cloudName + ' (la nube de puntos). Elígelo junto con capture.json, o usa el ZIP del escaneo.');
     const iconF = byName(capture.icon_file_path || 'icon.png');
     return { capture, cloud: readCloudLog(await cloudF.arrayBuffer()), iconBlob: iconF || null };
   }
@@ -747,5 +817,5 @@
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function norm(a) { return Math.hypot(a[0], a[1], a[2]); }
 
-  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, DEFAULTS };
+  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, DEFAULTS };
 })(window);

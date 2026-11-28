@@ -225,6 +225,11 @@ label.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px
 @media (max-width: 640px) { .drops.two { grid-template-columns: 1fr; } }
 .dropz { border: 2px dashed #b7c4bc; border-radius: 12px; padding: 18px 14px; text-align: center; color: var(--muted); transition: all .15s; }
 .dropz p { margin: 6px 0 10px; }
+.dropz .dz-archivos { margin-left: 6px; }
+.dz-movil { display: none; }
+body.movil .dz-pc, body.movil .dz-carpeta { display: none; }
+body.movil .dz-movil { display: block; }
+body.movil .dz-archivos { margin-left: 0; background: var(--brand); color: #fff; border-color: var(--brand); padding: 12px 22px; font-size: 16px; }
 .dropz.over { border-color: var(--brand); background: var(--brand-l); transform: scale(1.01); }
 .dropz.loaded { border-style: solid; border-color: var(--brand); background: #f6fbf7; }
 .droptitle { font-weight: 700; color: var(--navy); text-transform: uppercase; font-size: 12.5px; letter-spacing: .04em; }
