@@ -25,6 +25,15 @@
   });
   window.addEventListener('appinstalled', () => $('pwaBar').classList.add('hidden'));
 
+  // iPhone / iPad: no hay botón "Instalar"; se explica cómo agregarla a la pantalla de inicio
+  const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  const instalada = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const NO_IOS = 'cubicacion-ios-aviso';
+  if (IOS && !instalada && !localStorage.getItem(NO_IOS)) {
+    setTimeout(() => barra('Para instalar la app en el iPhone: toca Compartir (el cuadro con la flecha ⬆) y luego "Agregar a inicio". Así abre como app y funciona sin internet.',
+      'Entendido', () => { try { localStorage.setItem(NO_IOS, '1'); } catch (e) { } }), 1500);
+  }
+
   // ---- versión nueva
   let recargando = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recargando) { recargando = true; location.reload(); } });
