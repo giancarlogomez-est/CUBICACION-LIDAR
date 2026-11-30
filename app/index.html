@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.6.2">
+<link rel="stylesheet" href="estilos.css?v=2.7.0">
 </head>
 <body>
 <header class="top">
@@ -25,6 +25,7 @@
     <button class="tab" data-page="pHist">Historial y control <span class="badge" id="histCount">0</span></button>
     <button class="tab" data-page="pConf">Configuración</button>
   </nav>
+  <button id="nubeBtn" class="nubeBtn" hidden></button>
 </header>
 
 <!-- ============================================================ NUEVA CUBICACIÓN -->
@@ -354,6 +355,7 @@
   </section>
   <section class="card">
     <h2>Respaldo de la información</h2>
+    <div id="nubeState"></div>
     <div id="backupState"></div>
     <div class="row" style="margin-top:10px">
       <button id="btnFolder" class="primary">Configurar carpeta de respaldo…</button>
@@ -388,6 +390,14 @@
     <div class="form">
       <label class="span2">Ruta donde se centralizan las cubicaciones (la app la muestra para elegirla en cada PC)<input id="cRutaResp" type="text"></label>
     </div>
+    <h3 class="subh">OneDrive · subida automática desde cualquier dispositivo</h3>
+    <div class="form">
+      <label>ID de aplicación (cliente) de Microsoft<input id="cMsClient" type="text" placeholder="00000000-0000-0000-0000-000000000000"></label>
+      <label>ID de directorio (inquilino)<input id="cMsTenant" type="text" placeholder="organizations"></label>
+      <label class="span2">Enlace de la carpeta compartida (opcional: si se deja vacío se usa la ruta de arriba en el OneDrive de quien inicia sesión)<input id="cMsLink" type="text" placeholder="https://ohlagroup-my.sharepoint.com/:f:/…"></label>
+    </div>
+    <p class="note">Con el ID de aplicación, cada cubicación guardada en la tableta, el celular o el PC se sube sola a la carpeta de su placa en OneDrive
+      (si no hay señal, queda pendiente y se sube al volver internet). URI de redirección que debe estar registrada: <code id="cMsUri"></code></p>
     <h3 class="subh">Formato oficial (primera hoja del reporte)</h3>
     <div class="form">
       <label class="span2">Título del formato<input id="cFmtTitulo" type="text"></label>
@@ -433,12 +443,13 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.6.2"></script>
-<script src="estado.js?v=2.6.2"></script>
-<script src="registro.js?v=2.6.2"></script>
-<script src="visor3d.js?v=2.6.2"></script>
-<script src="graficos.js?v=2.6.2"></script>
-<script src="app.js?v=2.6.2"></script>
-<script src="pwa.js?v=2.6.2"></script>
+<script src="cubicaje.js?v=2.7.0"></script>
+<script src="estado.js?v=2.7.0"></script>
+<script src="registro.js?v=2.7.0"></script>
+<script src="visor3d.js?v=2.7.0"></script>
+<script src="graficos.js?v=2.7.0"></script>
+<script src="nube.js?v=2.7.0"></script>
+<script src="app.js?v=2.7.0"></script>
+<script src="pwa.js?v=2.7.0"></script>
 </body>
 </html>

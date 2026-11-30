@@ -351,5 +351,5 @@
 
   global.Registro = { build, build0: form => head('volqueta', form), buildUnit, buildDual, units, aggregate, hydrate, save, list, get, remove, toFileBlob, fromFileBlob, fileName, download,
     folderSupported, chooseFolder, getFolder, folderReady, backupToFolder, removeFromFolder, readFolderFiles, importFiles, setting,
-    makeZip, backupZip, placaDir, baseName };
+    makeZip, backupZip, backupEntries, placaDir, baseName };
 })(window);

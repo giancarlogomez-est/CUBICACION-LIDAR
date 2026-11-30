@@ -48,8 +48,10 @@
   // ================================================================== configuración
   const CFG_DEF = Object.assign({ org: '', proyecto: '', vigMeses: 12, vigAviso: 30, tolFlex: 3, tolPrev: 2, logo: null,
     fmtTitulo: 'CUBICAJE VOLQUETAS', fmtCodigo: 'CO-CO-1CO406-CNT-PL-022', fmtRev: 'Rev.0', fmtFecha: '27/10/2026', fmtSigla: 'CCSN',
-    rutaRespaldo: 'OneDrive - OHLAGROUP\\002 ACCESOS NORTE\\008 CUBICACIÓN DE VOLQUETAS' }, window.CUBICACION_CONFIG || {});
-  const FMT_IDS = { fmtTitulo: 'cFmtTitulo', fmtCodigo: 'cFmtCodigo', fmtRev: 'cFmtRev', fmtFecha: 'cFmtFecha', fmtSigla: 'cFmtSigla', rutaRespaldo: 'cRutaResp' };
+    rutaRespaldo: 'OneDrive - OHLAGROUP\\002 ACCESOS NORTE\\008 CUBICACIÓN DE VOLQUETAS',
+    // OneDrive: ID de aplicación (cliente) e inquilino del registro en Microsoft Entra ID; enlace opcional de la carpeta compartida
+    msClient: '', msTenant: 'organizations', msLink: '' }, window.CUBICACION_CONFIG || {});
+  const FMT_IDS = { fmtTitulo: 'cFmtTitulo', fmtCodigo: 'cFmtCodigo', fmtRev: 'cFmtRev', fmtFecha: 'cFmtFecha', fmtSigla: 'cFmtSigla', rutaRespaldo: 'cRutaResp', msClient: 'cMsClient', msTenant: 'cMsTenant', msLink: 'cMsLink' };
   async function loadCfg() {
     let c = null; try { c = await Registro.setting('config'); } catch (e) { console.error(e); }
     S.cfg = Object.assign({}, CFG_DEF, c || {}); applyCfg();
@@ -61,6 +63,7 @@
     $('cOrg').value = c.org || ''; $('cProyecto').value = c.proyecto || ''; $('cVig').value = c.vigMeses; $('cVigAviso').value = c.vigAviso;
     $('cTolFlex').value = c.tolFlex; $('cTolPrev').value = c.tolPrev; $('cLogoPrev').src = c.logo || 'logo-ccsn.png';
     for (const [k, id] of Object.entries(FMT_IDS)) $(id).value = c[k] || '';
+    Nube.config(c); renderNube();
   }
   S.cfg = Object.assign({}, CFG_DEF);
   $('btnConfSave').addEventListener('click', async () => {
@@ -555,7 +558,21 @@
       await Registro.save(S.rec);
       S.saved = true; renderSaveState(); refreshCount(); refreshDatalists(); checkDuplicates();
     } catch (e) { console.error(e); alert('No se pudo guardar en el navegador: ' + e.message); return; }
-    if (folderOk) {
+    if (Nube.configurado()) {
+      // OneDrive: desde cualquier dispositivo; sin señal queda en cola y se sube al volver internet
+      try {
+        $('saveState').textContent = 'Preparando informe y escaneo para OneDrive…';
+        const rec = S.rec, placa = Registro.placaDir(rec);
+        await Nube.encolar(rec.id, placa, await Registro.backupEntries(rec, await respaldoExtras()));
+        $('saveState').innerHTML = `✓ Guardado · subiendo a OneDrive <b>${esc(placa)}</b>…`;
+        const r = await Nube.procesar();
+        $('saveState').innerHTML = r.pendientes === 0 && !r.error && !r.falta
+          ? `✓ Guardado en historial y en OneDrive: <b>${esc(placa)}</b>`
+          : `✓ Guardado en historial · <b style="color:#b35900">pendiente de subir a OneDrive</b> (${esc(r.falta ? 'falta iniciar sesión con Microsoft' : r.error || 'en cola')}).` +
+            (r.falta ? ' <button class="small primary" id="btnNubeLoginNow">Iniciar sesión</button>' : ' Se sube solo cuando haya internet.');
+        if ($('btnNubeLoginNow')) $('btnNubeLoginNow').onclick = () => nubeLogin();
+      } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo preparar la subida a OneDrive: ' + e.message); renderSaveState(); }
+    } else if (folderOk) {
       try {
         $('saveState').textContent = 'Guardando informe y escaneo en la carpeta…';
         await Registro.backupToFolder(folder, S.rec, buildCsv(await safeList()), await respaldoExtras());
@@ -1396,15 +1413,50 @@
       <rect width="${W}" height="${H}" fill="url(#foG)"/>${tm ? ln(W / 2, 14, W / 2, H - 46, 1) : ''}${parts.join('')}${tot}</svg>`;
   }
 
+  // ================================================================== OneDrive
+  async function nubeLogin() {
+    if (!Nube.configurado()) { alert('Falta el ID de aplicación de Microsoft en Configuración → OneDrive.'); return; }
+    if (S.rec && !S.saved && !confirm('Se abrirá la página de Microsoft para iniciar sesión y la cubicación sin guardar se perderá. ¿Continuar?')) return;
+    S.saved = true;   // evita el aviso de "salir de la página"
+    Nube.login(await Nube.cuenta());
+  }
+  async function renderNube(info) {
+    const btn = $('nubeBtn'), box = $('nubeState');
+    if (!Nube.configurado()) { btn.hidden = true; box.innerHTML = '<div class="alert info">La subida automática a OneDrive no está activada (falta el ID de aplicación en Configuración → OneDrive).</div>'; return; }
+    const n = await Nube.pendientes(), con = await Nube.conectado(), cta = await Nube.cuenta();
+    btn.hidden = false;
+    btn.className = 'nubeBtn' + (!con ? ' err' : n ? ' warn' : ' ok');
+    btn.textContent = info && info.subiendo ? `☁ Subiendo ${info.subiendo}…` : !con ? '☁ Iniciar sesión OneDrive' : n ? `☁ ${n} pendiente(s)` : '☁ OneDrive al día';
+    box.innerHTML = `<div class="alert ${con ? (n ? 'warn' : 'ok') : 'warn'}">☁ <b>OneDrive</b>: ${con ? 'conectado como <b>' + esc(cta || '') + '</b>' : 'sin iniciar sesión'}` +
+      ` · destino <code>${esc(S.cfg.msLink ? 'carpeta compartida (enlace)' : S.cfg.rutaRespaldo)}</code>` +
+      (n ? ` · <b>${n} cubicación(es) pendiente(s) de subir</b>` : ' · todo subido') +
+      (info && info.error ? `<br>⚠ ${esc(info.error)}` : '') + '</div>' +
+      `<div class="row">${con ? '<button id="btnNubeSync" class="primary">Subir pendientes ahora</button><button id="btnNubeOut">Cerrar sesión</button>' : '<button id="btnNubeIn" class="primary">Iniciar sesión con Microsoft</button>'}</div>`;
+    if ($('btnNubeIn')) $('btnNubeIn').onclick = nubeLogin;
+    if ($('btnNubeOut')) $('btnNubeOut').onclick = async () => { if (confirm('¿Cerrar la sesión de OneDrive en este dispositivo?')) { await Nube.salir(); renderNube(); } };
+    if ($('btnNubeSync')) $('btnNubeSync').onclick = () => Nube.procesar();
+  }
+  Nube.alCambiar(info => renderNube(info));
+  $('nubeBtn').addEventListener('click', async () => {
+    if (!await Nube.conectado()) return nubeLogin();
+    const r = await Nube.procesar();
+    if (r.error) alert('OneDrive: ' + r.error); else if (r.falta) nubeLogin();
+  });
+  $('cMsUri').textContent = Nube.redirectUri();
+
   // ================================================================== inicio
   $('fFecha').value = today();
   setClase('dobletroque');
   refreshCount(); refreshDatalists();
   (async () => {
     await loadCfg();
+    const v = await Nube.volverDeLogin();
+    if (v === true) { setStatus('✓ Sesión de Microsoft iniciada: las cubicaciones se subirán a OneDrive.', 'ok'); renderNube(); }
+    else if (v) setStatus('OneDrive: ' + v, 'err');
+    if (Nube.configurado()) Nube.procesar();
     // aviso inicial si hay registros sin carpeta de respaldo
     const n = (await safeList()).length, h = await Registro.getFolder().catch(() => null);
-    if (n && !h && Registro.folderSupported()) setStatus(`Hay ${n} cubicación(es) guardadas solo en este navegador. Configura una carpeta de respaldo en "Historial y control".`, 'err');
+    if (n && !h && Registro.folderSupported() && !Nube.configurado()) setStatus(`Hay ${n} cubicación(es) guardadas solo en este navegador. Configura una carpeta de respaldo en "Historial y control".`, 'err');
   })();
   window.addEventListener('beforeunload', e => { if (S.rec && !S.saved) { e.preventDefault(); e.returnValue = ''; } });
 })();

@@ -6,10 +6,10 @@
      "Hay una versión nueva · Actualizar". Nada se pierde: el historial vive
      en IndexedDB, aparte de esta caché.
    ========================================================================= */
-const VERSION = '2.6.2';
+const VERSION = '2.7.0';
 const CACHE = 'cubicacion-' + VERSION;
 const ARCHIVOS = [
-  './', 'index.html', 'estilos.css', 'app.js', 'cubicaje.js', 'estado.js', 'registro.js', 'visor3d.js', 'graficos.js',
+  './', 'index.html', 'estilos.css', 'app.js', 'cubicaje.js', 'estado.js', 'registro.js', 'nube.js', 'visor3d.js', 'graficos.js',
   'manifest.webmanifest', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-maskable-512.png', 'iconos/apple-touch-icon.png',
   'logo-ccsn.png',
 ];

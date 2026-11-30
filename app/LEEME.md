@@ -53,6 +53,23 @@ Aplicativo local (sin instalación ni internet). Abrir `index.html` con doble cl
      `PLACA_fecha_id_respaldo.zip`. En el PC, *Importar .cubicaje o respaldos de tableta…* lo pasa al
      historial y a la carpeta de la placa.
 
+## OneDrive: todo a la misma carpeta desde cualquier dispositivo
+Con el **ID de aplicación** en *Configuración → OneDrive*, cada **Guardar cubicación** (tableta, celular, iPhone o PC)
+sube a `002 ACCESOS NORTE\008 CUBICACIÓN DE VOLQUETAS\PLACA\` el informe, el ZIP del escaneo LiDAR y el `.cubicaje`.
+- La primera vez: botón **☁ Iniciar sesión OneDrive** (arriba a la derecha) con el correo de la empresa.
+  La pantalla es la de Microsoft; la app nunca ve la contraseña. La sesión dura ~24 h sin uso; después pide entrar otra vez.
+- Sin señal, la cubicación queda **pendiente** (botón naranja) y se sube sola cuando vuelve internet.
+- Si la carpeta es del OneDrive de otra persona, compartirla con permiso de **edición** y pegar el **enlace** en Configuración.
+
+**Registro de la app (una sola vez, en Microsoft Entra ID de la empresa; normalmente TI):**
+1. entra.microsoft.com → *Aplicaciones → Registros de aplicaciones → Nuevo registro*.
+   Nombre: `Cubicación LIDAR`. Cuentas: *solo este directorio organizativo*.
+2. *URI de redirección*: plataforma **Aplicación de página única (SPA)** con
+   `https://giancarlogomez-est.github.io/CUBICACION-LIDAR/` (y `http://localhost:8080/` para pruebas).
+3. *Permisos de API → Microsoft Graph → Delegados*: `Files.ReadWrite.All`, `User.Read`, `offline_access`, `openid`, `profile`
+   (si la empresa no deja que los usuarios acepten permisos: *Conceder consentimiento de administrador*).
+4. Copiar el **Id. de aplicación (cliente)** y el **Id. de directorio (inquilino)** a *Configuración → OneDrive*.
+
 ## Si no deja cargar la carpeta del escaneo
 Si aparece "El navegador no pudo leer los archivos del escaneo" (o *A requested file or directory could not
 be found…*), la ruta de la carpeta es demasiado larga para Windows (más de 260 caracteres contando el nombre
