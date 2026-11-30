@@ -579,18 +579,52 @@
         $('saveState').textContent = `✓ Guardado en historial y en "${folder.name}/${Registro.placaDir(S.rec)}"`;
       } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo escribir en la carpeta de respaldo: ' + e.message); renderSaveState(); }
     } else if (!Registro.folderSupported()) {
-      // tableta / celular: el navegador no escribe en carpetas → se descarga un ZIP con la carpeta de la placa
+      // tableta / celular: el navegador no escribe en carpetas → ZIP con la carpeta de la placa,
+      // enviado a la app de OneDrive con el menú Compartir (o descargado si el teléfono no lo permite)
       try {
         $('saveState').textContent = 'Preparando el respaldo…';
         const z = await Registro.backupZip(S.rec, await respaldoExtras());
-        Registro.download(z.blob, z.name);
-        $('saveState').innerHTML = `✓ Guardado · respaldo descargado: <b>${esc(z.name)}</b> (súbelo con la app de OneDrive a <b>${esc((S.cfg.rutaRespaldo || 'la carpeta de cubicaciones').replace(/^OneDrive[^\\/]*[\\/]/, ''))}</b>)`;
+        mostrarEnvioOneDrive(z);
       } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo preparar el respaldo: ' + e.message); renderSaveState(); }
     } else {
       $('saveState').innerHTML = '✓ Guardado en historial · <b style="color:#b35900">sin carpeta de respaldo</b> <button class="small primary" id="btnFolderNow">Configurar carpeta ahora</button>';
       $('btnFolderNow').onclick = () => $('btnFolder').click();
     }
   });
+
+  // ---- envío del respaldo a la app de OneDrive (tableta / celular, sin registro en Microsoft)
+  const carpeta008 = () => String(S.cfg.rutaRespaldo || 'la carpeta de cubicaciones').replace(/^OneDrive[^\\/]*[\\/]/, '');
+  const esAndroid = /Android/i.test(navigator.userAgent);
+  function puedeCompartir(file) {
+    try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }
+  }
+  function mostrarEnvioOneDrive(z) {
+    const file = new File([z.blob], z.name, { type: 'application/zip' });
+    const ruta = esc(carpeta008());
+    if (puedeCompartir(file)) {
+      $('saveState').innerHTML = `✓ Guardado en historial. <button class="small primary" id="btnEnviarOD">Enviar a OneDrive</button>
+        <button class="small" id="btnDescargarOD">Descargar</button>
+        <div style="margin-top:4px;font-size:.9em;opacity:.8">En el menú que se abre elige <b>OneDrive</b> → <b>${ruta}</b>.</div>`;
+      $('btnEnviarOD').onclick = async () => {
+        try {
+          await navigator.share({ files: [file], title: z.name });
+          $('saveState').innerHTML = `✓ Guardado · respaldo <b>${esc(z.name)}</b> enviado. Revisa en OneDrive que quedó en <b>${ruta}</b>.`;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;   // canceló el menú: el botón sigue ahí
+          console.error(e); Registro.download(z.blob, z.name);
+          $('saveState').innerHTML = `✓ Guardado · no se pudo compartir; se descargó <b>${esc(z.name)}</b>. Súbelo con la app de OneDrive a <b>${ruta}</b>.`;
+        }
+      };
+    } else {
+      // Chrome en Android no deja compartir .zip: se descarga y se abre la app de OneDrive para subirlo
+      Registro.download(z.blob, z.name);
+      $('saveState').innerHTML = `✓ Guardado · respaldo descargado: <b>${esc(z.name)}</b>.` +
+        (esAndroid ? ` <button class="small primary" id="btnAbrirOD">Abrir OneDrive</button>` : '') +
+        `<div style="margin-top:4px;font-size:.9em;opacity:.8">En OneDrive entra a <b>${ruta}</b> → <b>+</b> → <b>Cargar</b> → <b>Descargas</b> → elige el archivo.</div>`;
+      if ($('btnAbrirOD')) $('btnAbrirOD').onclick = () => { location.href = 'intent://#Intent;package=com.microsoft.skydrive;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.microsoft.skydrive') + ';end'; };
+    }
+    $('btnDescargarOD') && ($('btnDescargarOD').onclick = () => Registro.download(z.blob, z.name));
+  }
 
   async function openRecord(id) {
     if (S.rec && S.rec.id !== id && !okDiscard('¿Abrir el registro de todas formas?')) return;
@@ -1443,6 +1477,8 @@
     if (r.error) alert('OneDrive: ' + r.error); else if (r.falta) nubeLogin();
   });
   $('cMsUri').textContent = Nube.redirectUri();
+  $('btnLoginMs').addEventListener('click', () => { $('loginModal').classList.add('hidden'); nubeLogin(); });
+  $('btnLoginLuego').addEventListener('click', () => { sessionStorage.setItem('nube-luego', '1'); $('loginModal').classList.add('hidden'); });
 
   // ================================================================== inicio
   $('fFecha').value = today();
@@ -1453,7 +1489,14 @@
     const v = await Nube.volverDeLogin();
     if (v === true) { setStatus('✓ Sesión de Microsoft iniciada: las cubicaciones se subirán a OneDrive.', 'ok'); renderNube(); }
     else if (v) setStatus('OneDrive: ' + v, 'err');
-    if (Nube.configurado()) Nube.procesar();
+    if (Nube.configurado()) {
+      Nube.procesar();
+      // al abrir: pedir el inicio de sesión con el correo institucional (se puede dejar para después, p. ej. sin señal)
+      if (!await Nube.conectado() && !sessionStorage.getItem('nube-luego')) {
+        $('loginRuta').textContent = S.cfg.msLink ? '008 CUBICACIÓN DE VOLQUETAS' : String(S.cfg.rutaRespaldo || '').replace(/^OneDrive[^\\/]*[\\/]/, '');
+        $('loginModal').classList.remove('hidden');
+      }
+    }
     // aviso inicial si hay registros sin carpeta de respaldo
     const n = (await safeList()).length, h = await Registro.getFolder().catch(() => null);
     if (n && !h && Registro.folderSupported() && !Nube.configurado()) setStatus(`Hay ${n} cubicación(es) guardadas solo en este navegador. Configura una carpeta de respaldo en "Historial y control".`, 'err');

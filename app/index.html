@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.7.0">
+<link rel="stylesheet" href="estilos.css?v=2.7.2">
 </head>
 <body>
 <header class="top">
@@ -424,6 +424,15 @@
 <div id="report"></div>
 
 <!-- ============================================================ FIRMA EN PANTALLA -->
+<div id="loginModal" class="sigmodal hidden" role="dialog" aria-modal="true" aria-labelledby="loginTit">
+  <div class="sigbox loginbox">
+    <img src="logo-ccsn.png" alt="" class="loginlogo">
+    <div class="sighead"><b id="loginTit">Inicia sesión con tu correo institucional</b>
+      <span>Las cubicaciones que guardes se suben solas a OneDrive, a la carpeta <b id="loginRuta"></b>, en una carpeta por placa.</span></div>
+    <button id="btnLoginMs" class="primary big">Iniciar sesión con Microsoft</button>
+    <button id="btnLoginLuego">Ahora no (sin señal): se suben cuando inicie sesión</button>
+  </div>
+</div>
 <div id="sigModal" class="sigmodal hidden" role="dialog" aria-modal="true" aria-labelledby="sigTitle">
   <div class="sigbox">
     <div class="sighead"><b id="sigTitle"></b><span id="sigSub"></span></div>
@@ -443,13 +452,13 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.7.0"></script>
-<script src="estado.js?v=2.7.0"></script>
-<script src="registro.js?v=2.7.0"></script>
-<script src="visor3d.js?v=2.7.0"></script>
-<script src="graficos.js?v=2.7.0"></script>
-<script src="nube.js?v=2.7.0"></script>
-<script src="app.js?v=2.7.0"></script>
-<script src="pwa.js?v=2.7.0"></script>
+<script src="cubicaje.js?v=2.7.2"></script>
+<script src="estado.js?v=2.7.2"></script>
+<script src="registro.js?v=2.7.2"></script>
+<script src="visor3d.js?v=2.7.2"></script>
+<script src="graficos.js?v=2.7.2"></script>
+<script src="nube.js?v=2.7.2"></script>
+<script src="app.js?v=2.7.2"></script>
+<script src="pwa.js?v=2.7.2"></script>
 </body>
 </html>
