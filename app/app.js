@@ -47,8 +47,9 @@
 
   // ================================================================== configuración
   const CFG_DEF = Object.assign({ org: '', proyecto: '', vigMeses: 12, vigAviso: 30, tolFlex: 3, tolPrev: 2, logo: null,
-    fmtTitulo: 'CUBICAJE VOLQUETAS', fmtCodigo: 'CO-CO-1CO406-CNT-PL-022', fmtRev: 'Rev.0', fmtFecha: '27/10/2026', fmtSigla: 'CCSN' }, window.CUBICACION_CONFIG || {});
-  const FMT_IDS = { fmtTitulo: 'cFmtTitulo', fmtCodigo: 'cFmtCodigo', fmtRev: 'cFmtRev', fmtFecha: 'cFmtFecha', fmtSigla: 'cFmtSigla' };
+    fmtTitulo: 'CUBICAJE VOLQUETAS', fmtCodigo: 'CO-CO-1CO406-CNT-PL-022', fmtRev: 'Rev.0', fmtFecha: '27/10/2026', fmtSigla: 'CCSN',
+    rutaRespaldo: 'OneDrive - OHLAGROUP\\002 ACCESOS NORTE\\008 CUBICACIÓN DE VOLQUETAS' }, window.CUBICACION_CONFIG || {});
+  const FMT_IDS = { fmtTitulo: 'cFmtTitulo', fmtCodigo: 'cFmtCodigo', fmtRev: 'cFmtRev', fmtFecha: 'cFmtFecha', fmtSigla: 'cFmtSigla', rutaRespaldo: 'cRutaResp' };
   async function loadCfg() {
     let c = null; try { c = await Registro.setting('config'); } catch (e) { console.error(e); }
     S.cfg = Object.assign({}, CFG_DEF, c || {}); applyCfg();
@@ -566,10 +567,11 @@
         $('saveState').textContent = 'Preparando el respaldo…';
         const z = await Registro.backupZip(S.rec, await respaldoExtras());
         Registro.download(z.blob, z.name);
-        $('saveState').innerHTML = `✓ Guardado · respaldo descargado: <b>${esc(z.name)}</b> (súbelo a la carpeta de cubicaciones en OneDrive)`;
+        $('saveState').innerHTML = `✓ Guardado · respaldo descargado: <b>${esc(z.name)}</b> (súbelo con la app de OneDrive a <b>${esc((S.cfg.rutaRespaldo || 'la carpeta de cubicaciones').replace(/^OneDrive[^\\/]*[\\/]/, ''))}</b>)`;
       } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo preparar el respaldo: ' + e.message); renderSaveState(); }
     } else {
-      $('saveState').innerHTML = '✓ Guardado en historial · <b style="color:#b35900">sin carpeta de respaldo</b>';
+      $('saveState').innerHTML = '✓ Guardado en historial · <b style="color:#b35900">sin carpeta de respaldo</b> <button class="small primary" id="btnFolderNow">Configurar carpeta ahora</button>';
+      $('btnFolderNow').onclick = () => $('btnFolder').click();
     }
   });
 
@@ -1025,18 +1027,27 @@
       box.innerHTML = '<div class="alert warn">Este navegador no permite carpeta de respaldo automática. Usa Edge o Chrome, o descarga cada registro con "Descargar".</div>';
       $('btnFolder').disabled = true; $('btnBackupAll').disabled = true; $('btnImportFolder').disabled = true; return;
     }
+    const ruta = S.cfg.rutaRespaldo || '';
     if (!h) {
-      box.innerHTML = '<div class="alert warn">⚠ <b>No hay carpeta de respaldo configurada.</b> Los registros solo están en este navegador; si se borran sus datos, se pierden. Configura una carpeta (por ejemplo en OneDrive o una carpeta compartida).</div>';
+      box.innerHTML = '<div class="alert warn">⚠ <b>No hay carpeta de respaldo configurada.</b> Los registros solo están en este navegador; si se borran sus datos, se pierden.' +
+        (ruta ? `<br>Pulsa <b>Configurar carpeta de respaldo…</b> y elige: <code>${esc(ruta)}</code>` : ' Configura una carpeta (por ejemplo en OneDrive o una carpeta compartida).') + '</div>';
     } else {
       const ok = await Registro.folderReady(h, false).catch(() => false);
-      box.innerHTML = ok
+      box.innerHTML = (carpetaEsperada(h) ? '' : `<div class="alert warn">⚠ La carpeta elegida es <b>${esc(h.name)}</b>, pero la configurada es <code>${esc(ruta)}</code>. Pulsa "Configurar carpeta de respaldo…" y elige la correcta.</div>`) + (ok
         ? `<div class="alert ok">✓ Carpeta de respaldo: <b>${esc(h.name)}</b>. Cada cubicación guardada se copia automáticamente en <code>${esc(h.name)}/PLACA/</code> (informe, ZIP del escaneo LiDAR y .cubicaje) y se actualiza <code>historial_cubicaciones.csv</code>.</div>`
-        : `<div class="alert info">Carpeta de respaldo: <b>${esc(h.name)}</b>. El navegador pedirá confirmar el permiso la próxima vez que guardes.</div>`;
+        : `<div class="alert info">Carpeta de respaldo: <b>${esc(h.name)}</b>. El navegador pedirá confirmar el permiso la próxima vez que guardes.</div>`);
     }
+  }
+  /** ¿la carpeta elegida es la última parte de la ruta configurada? (sin distinguir mayúsculas ni tildes) */
+  function carpetaEsperada(h) {
+    const ruta = (S.cfg.rutaRespaldo || '').trim(); if (!ruta || !h) return true;
+    const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    return norm(ruta.split(/[\\/]/).filter(Boolean).pop() || '') === norm(h.name);
   }
   $('btnFolder').addEventListener('click', async () => {
     try {
       const h = await Registro.chooseFolder();
+      if (!carpetaEsperada(h)) alert(`Elegiste la carpeta "${h.name}", pero la ruta configurada es:\n${S.cfg.rutaRespaldo}\n\nSi no es la correcta, pulsa de nuevo "Configurar carpeta de respaldo…".`);
       const n = (await safeList()).length;
       if (n && confirm(`Carpeta "${h.name}" configurada. ¿Copiar ahora los ${n} registros existentes a esa carpeta?`)) await backupAll(h);
     } catch (e) { if (e.name !== 'AbortError') alert('No se pudo configurar la carpeta: ' + e.message); }
