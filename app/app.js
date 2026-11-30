@@ -34,7 +34,7 @@
      ui     = volco que se está viendo (0 = delantero / único, 1 = trasero)
      slots  = escaneos cargados en esta sesión (permiten recalcular): [{ cloud, capture, label }]
      saved  = el registro actual está guardado sin cambios pendientes */
-  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], saved: false, photos: [], curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
+  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], saved: false, photos: [], firmas: { conductor: null, inspector: null }, curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
   const isTM = () => S.tipo === 'tractomula';
   const cur = () => { if (!S.rec) return null; const us = U(S.rec); return us[Math.min(S.ui, us.length - 1)]; };
   const total = () => isTM() ? S.rec.fill : cur().fill;      // llenado del vehículo completo
@@ -46,7 +46,12 @@
   }
 
   // ================================================================== configuración
-  const CFG_DEF = Object.assign({ org: '', proyecto: '', vigMeses: 12, vigAviso: 30, tolFlex: 3, tolPrev: 2, logo: null }, window.CUBICACION_CONFIG || {});
+  const CFG_DEF = Object.assign({ org: '', proyecto: '', vigMeses: 12, vigAviso: 30, tolFlex: 3, tolPrev: 2, logo: null,
+    fmtTitulo: 'CUBICAJE VOLQUETAS', fmtCodigo: 'CO-CO-1CO406-CNT-PL-022', fmtRev: 'Rev.0', fmtFecha: '27/10/2026', fmtSigla: 'CCSN',
+    rutaRespaldo: 'OneDrive - OHLAGROUP\\002 ACCESOS NORTE\\008 CUBICACIÓN DE VOLQUETAS',
+    // OneDrive: ID de aplicación (cliente) e inquilino del registro en Microsoft Entra ID; enlace opcional de la carpeta compartida
+    msClient: '', msTenant: 'organizations', msLink: '' }, window.CUBICACION_CONFIG || {});
+  const FMT_IDS = { fmtTitulo: 'cFmtTitulo', fmtCodigo: 'cFmtCodigo', fmtRev: 'cFmtRev', fmtFecha: 'cFmtFecha', fmtSigla: 'cFmtSigla', rutaRespaldo: 'cRutaResp', msClient: 'cMsClient', msTenant: 'cMsTenant', msLink: 'cMsLink' };
   async function loadCfg() {
     let c = null; try { c = await Registro.setting('config'); } catch (e) { console.error(e); }
     S.cfg = Object.assign({}, CFG_DEF, c || {}); applyCfg();
@@ -54,15 +59,18 @@
   function applyCfg() {
     const c = S.cfg;
     $('orgName').textContent = c.org || '';
-    const logo = $('logoImg'); logo.style.display = ''; logo.src = c.logo || 'logo.png';
+    const logo = $('logoImg'); logo.style.display = ''; logo.src = c.logo || 'logo-ccsn.png';
     $('cOrg').value = c.org || ''; $('cProyecto').value = c.proyecto || ''; $('cVig').value = c.vigMeses; $('cVigAviso').value = c.vigAviso;
-    $('cTolFlex').value = c.tolFlex; $('cTolPrev').value = c.tolPrev; $('cLogoPrev').src = c.logo || 'logo.png';
+    $('cTolFlex').value = c.tolFlex; $('cTolPrev').value = c.tolPrev; $('cLogoPrev').src = c.logo || 'logo-ccsn.png';
+    for (const [k, id] of Object.entries(FMT_IDS)) $(id).value = c[k] || '';
+    Nube.config(c); renderNube();
   }
   S.cfg = Object.assign({}, CFG_DEF);
   $('btnConfSave').addEventListener('click', async () => {
     const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) && v >= 0 ? v : d; };
     Object.assign(S.cfg, { org: $('cOrg').value.trim(), proyecto: $('cProyecto').value.trim(), vigMeses: num('cVig', 12), vigAviso: num('cVigAviso', 30),
       tolFlex: num('cTolFlex', 3), tolPrev: num('cTolPrev', 2) });
+    for (const [k, id] of Object.entries(FMT_IDS)) S.cfg[k] = $(id).value.trim();
     try { await Registro.setting('config', S.cfg); $('confState').textContent = '✓ Configuración guardada'; $('confState').className = 'savestate ok'; }
     catch (e) { alert('No se pudo guardar la configuración: ' + e.message); }
     applyCfg(); if (S.rec) { renderCompare(); renderDetail(); }
@@ -71,7 +79,7 @@
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     S.cfg.logo = await shrinkImage(f, 400, 'image/png'); $('cLogoPrev').src = S.cfg.logo; $('confState').textContent = 'Pulsa "Guardar configuración" para aplicar el logo'; $('confState').className = 'savestate';
   });
-  $('cLogoDel').addEventListener('click', () => { S.cfg.logo = null; $('cLogoPrev').src = 'logo.png'; });
+  $('cLogoDel').addEventListener('click', () => { S.cfg.logo = null; $('cLogoPrev').src = 'logo-ccsn.png'; });
 
   /** Vigencia de una cubicación según su fecha */
   function vigOf(fecha) {
@@ -115,7 +123,7 @@
     S.rec = null; S.slots = [null, null]; S.ui = 0; S.saved = false; S.prev = null;
     $('resultCard').classList.add('hidden'); $('condCard').classList.add('hidden');
     $('btnRecalc').disabled = true; $('dupWarn').innerHTML = ''; setStatus('');
-    setPhotos([]); updateDropStates();
+    setPhotos([]); setFirmas({}); updateDropStates();
   }
   const okDiscard = msg => !S.rec || S.saved || confirm('Hay una cubicación sin guardar. ' + msg);
   $('selClase').addEventListener('change', () => {
@@ -144,18 +152,22 @@
   // ================================================================== carga del escaneo
   document.addEventListener('dragover', e => e.preventDefault());
   document.addEventListener('drop', e => e.preventDefault());
+  // Tableta / celular (Android, iPhone): el navegador no deja elegir carpetas → ZIP o archivos sueltos
+  const MOVIL = typeof window.showDirectoryPicker !== 'function' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
+  document.body.classList.toggle('movil', MOVIL);
   document.querySelectorAll('.dropz').forEach(z => {
-    const slot = +z.dataset.slot, inp = z.querySelector('input[type=file]');
-    inp.addEventListener('change', async ev => {
-      const files = ev.target.files; if (!files || !files.length) return;
-      const folder = (files[0].webkitRelativePath || '').split('/')[0] || 'carpeta';
+    const slot = +z.dataset.slot;
+    z.querySelectorAll('input[type=file]').forEach(inp => inp.addEventListener('change', async ev => {
+      const files = [...(ev.target.files || [])]; ev.target.value = ''; if (!files.length) return;
+      const zip = files.length === 1 && /\.zip$/i.test(files[0].name) ? files[0].name.replace(/\.zip$/i, '') : '';
+      const folder = zip || (files[0].webkitRelativePath || '').split('/')[0] || 'escaneo';
       await loadScan(slot, () => Cubicaje.loadFromFiles(files), folder);
-      ev.target.value = '';
-    });
+    }));
     ['dragenter', 'dragover'].forEach(t => z.addEventListener(t, e => { e.preventDefault(); z.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(t => z.addEventListener(t, () => z.classList.remove('over')));
     // Botón: selector de carpetas moderno (File System Access); si no existe, el <input webkitdirectory>
-    z.querySelector('label.btn').addEventListener('click', async ev => {
+    z.querySelector('label.dz-carpeta').addEventListener('click', async ev => {
       if (typeof window.showDirectoryPicker !== 'function') return;
       ev.preventDefault();
       let h; try { h = await window.showDirectoryPicker({ id: 'cubicaje-escaneo', mode: 'read' }); } catch (e) { if (e.name !== 'AbortError') setStatus(readError(e), 'err'); return; }
@@ -167,7 +179,12 @@
       // ambas llamadas deben hacerse ya, dentro del evento; después el navegador invalida el elemento arrastrado
       const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
       const hp = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
-      if (entry && !entry.isDirectory) { setStatus('Arrastra la carpeta completa del escaneo (no archivos sueltos).', 'err'); return; }
+      // un ZIP o archivos sueltos (capture.json + Cloud.log) arrastrados
+      if (entry && !entry.isDirectory) {
+        const fs = [...e.dataTransfer.files];
+        const zip = fs.length === 1 && /\.zip$/i.test(fs[0].name) ? fs[0].name.replace(/\.zip$/i, '') : 'escaneo';
+        await loadScan(slot, () => Cubicaje.loadFromFiles(fs), zip); return;
+      }
       await loadScan(slot, async () => {
         // 1) API moderna: funciona al abrir la app con doble clic (file://), donde la antigua falla
         const h = await hp;
@@ -230,15 +247,15 @@
     try { data = await loader(); } catch (e) { console.error(e); setStatus(readError(e), 'err'); return; }
     const first = !isTM() || $('optDual').value === 'one' || !S.slots.some(Boolean);
     S.rec = null; S.ui = 0; S.splitPending = false;
-    if (!isTM()) S.slots = [{ cloud: data.cloud, capture: data.capture, label }, null];
+    if (!isTM()) S.slots = [{ cloud: data.cloud, capture: data.capture, label, src: data.src }, null];
     else if ($('optDual').value === 'one') {
       setStatus('Separando los dos volcos…', 'busy'); await tick();
       try {
         const sp = Cubicaje.splitDual(data.cloud);
-        S.slots = sp.parts.map(c => ({ cloud: c, capture: data.capture, label }));
+        S.slots = sp.parts.map(c => ({ cloud: c, capture: data.capture, label, src: data.src }));
         S.splitPending = true; S.splitGap = sp.gap;
       } catch (e) { console.error(e); S.slots = [null, null]; updateDropStates(); setStatus(e.message, 'err'); return; }
-    } else S.slots[slot] = { cloud: data.cloud, capture: data.capture, label };
+    } else S.slots[slot] = { cloud: data.cloud, capture: data.capture, label, src: data.src };
     if (first) resetForm(data.capture);
     updateDropStates();
     if (S.slots.filter(Boolean).length < need()) {
@@ -276,7 +293,7 @@
       const rec = isTM() ? Registro.buildDual(units, readForm()) : Object.assign(Registro.build0(readForm()), units[0]);
       if (keep) { rec.id = keep.id; rec.createdAt = keep.createdAt; }
       U(rec).forEach((u, i) => { if (pcts[i] != null) u.fill = { pct: pcts[i] }; });   // al recalcular se conserva el % asignado
-      rec.photos = S.photos.slice(); rec.photo = S.photos[0] || null;
+      rec.photos = S.photos.slice(); rec.photo = S.photos[0] || null; rec.firmas = Object.assign({}, S.firmas);
       S.rec = Registro.hydrate(rec);
     } catch (e) { console.error(e); setStatus('Error en el cálculo: ' + e.message, 'err'); return; }
     S.saved = false;
@@ -329,8 +346,18 @@
   // ================================================================== formulario
   const FIELDS = { placa: 'fPlaca', placaRemolque: 'fPlacaRem', fecha: 'fFecha', empresa: 'fEmpresa', conductor: 'fConductor', cc: 'fCC', inspector: 'fInspector',
     largo: 'fLargo', ancho: 'fAncho', alto: 'fAlto', volManual: 'fVolManual', largo2: 'fLargo2', ancho2: 'fAncho2', alto2: 'fAlto2', volManual2: 'fVolManual2',
+    mBM: 'fMBM', mBm: 'fMBm', mAlto: 'fMAlto', mAncho: 'fMAncho', mBM2: 'fMBM2', mBm2: 'fMBm2', mAlto2: 'fMAlto2', mAncho2: 'fMAncho2',
     material: 'fMaterial', densidad: 'fDensidad', cargaMax: 'fCargaMax', obs: 'fObs' };
-  const NUMS = ['largo', 'ancho', 'alto', 'volManual', 'largo2', 'ancho2', 'alto2', 'volManual2', 'densidad', 'cargaMax'];
+  const M2 = ['largo2', 'ancho2', 'alto2', 'volManual2', 'mBM2', 'mBm2', 'mAlto2', 'mAncho2'];
+  const NUMS = ['largo', 'ancho', 'alto', 'volManual', 'mBM', 'mBm', 'mAlto', 'mAncho', ...M2, 'densidad', 'cargaMax'];
+  /** Medición manual de un volco: caja L × A × H, volumen muerto (trapecio) y volumen útil */
+  function manualParts(f, i) {
+    const s = i ? '2' : '', g = k => f[k + s];
+    const caja = g('largo') && g('ancho') && g('alto') ? g('largo') * g('ancho') * g('alto') : null;
+    const muerto = g('mBM') && g('mAlto') && g('mAncho') ? (g('mBM') + (g('mBm') || 0)) / 2 * g('mAlto') * g('mAncho') : null;
+    return { L: g('largo'), A: g('ancho'), H: g('alto'), BM: g('mBM'), Bm: g('mBm'), mh: g('mAlto'), ma: g('mAncho'), caja, muerto,
+      util: f[i ? 'volManual2' : 'volManual'] ?? null };
+  }
   // densidades sueltas indicativas (t/m³); se pueden corregir en el campo
   const MATERIALES = [['', null], ['Excavación común (suelta)', 1.5], ['Recebo / subbase granular', 1.8], ['Base granular', 1.9], ['Arena', 1.6],
     ['Grava / triturado', 1.6], ['Mezcla asfáltica (suelta)', 2.1], ['Fresado de pavimento (RAP)', 1.7], ['Escombros / RCD', 1.4],
@@ -345,25 +372,35 @@
     const f = {}; for (const [k, id] of Object.entries(FIELDS)) f[k] = $(id).value.trim();
     f.placa = f.placa.toUpperCase(); f.placaRemolque = f.placaRemolque.toUpperCase(); f.clase = S.clase;
     NUMS.forEach(k => { const v = parseFloat(f[k]); f[k] = f[k] === '' || !isFinite(v) ? null : v; });
-    if (!isTM()) { delete f.placaRemolque; ['largo2', 'ancho2', 'alto2', 'volManual2'].forEach(k => delete f[k]); }
+    if (!isTM()) { delete f.placaRemolque; M2.forEach(k => delete f[k]); }
+    f.volMuerto = manualParts(f, 0).muerto; if (isTM()) f.volMuerto2 = manualParts(f, 1).muerto;
     return f;
   }
   function writeForm(f) {
     const sel = $('fMaterial');
     if (f.material && ![...sel.options].some(o => o.value === f.material)) sel.add(new Option(f.material, f.material));
     for (const [k, id] of Object.entries(FIELDS)) $(id).value = f[k] ?? '';
+    showMuerto();
+  }
+  function showMuerto() {
+    const f = {}; NUMS.forEach(k => { const v = parseFloat(($(FIELDS[k]) || {}).value); f[k] = isFinite(v) ? v : null; });
+    [0, 1].forEach(i => { const m = manualParts(f, i).muerto; $(i ? 'fVolMuerto2' : 'fVolMuerto').value = m == null ? '' : m.toFixed(3); });
   }
   function resetForm(capture) {
     const name = (capture && capture.name || '').toUpperCase();
     const keep = { inspector: $('fInspector').value, material: $('fMaterial').value, densidad: $('fDensidad').value };
     writeForm(Object.assign(keep, isTM() ? { placaRemolque: name.replace(/[-_ ][12]$/, '') } : { placa: name }, { fecha: today() }));
-    touched = [false, false]; setPhotos([]);
+    touched = [false, false]; setPhotos([]); setFirmas({});
   }
   let touched = [false, false];     // el usuario escribió el volumen manual (no recalcular L × A × H)
-  [['fLargo', 'fAncho', 'fAlto', 'fVolManual'], ['fLargo2', 'fAncho2', 'fAlto2', 'fVolManual2']].forEach((ids, i) => {
-    ids.slice(0, 3).forEach(id => $(id).addEventListener('input', () => {
+  // volumen útil = L × A × H − volumen muerto (trapecio), salvo que el usuario lo haya escrito a mano
+  [['fLargo', 'fAncho', 'fAlto', 'fVolManual', 'fMBM', 'fMBm', 'fMAlto', 'fMAncho'],
+   ['fLargo2', 'fAncho2', 'fAlto2', 'fVolManual2', 'fMBM2', 'fMBm2', 'fMAlto2', 'fMAncho2']].forEach((ids, i) => {
+    ids.filter((_, j) => j !== 3).forEach(id => $(id).addEventListener('input', () => {
+      showMuerto();
       const [l, a, h] = ids.slice(0, 3).map(x => parseFloat($(x).value));
-      if (l && a && h && !touched[i]) $(ids[3]).value = (l * a * h).toFixed(2);
+      const m = parseFloat($(i ? 'fVolMuerto2' : 'fVolMuerto').value) || 0;
+      if (l && a && h && !touched[i]) $(ids[3]).value = Math.max(0, l * a * h - m).toFixed(2);
       formChanged();
     }));
     $(ids[3]).addEventListener('input', () => { touched[i] = $(ids[3]).value !== ''; });
@@ -383,17 +420,116 @@
   }
 
   // fotos (hasta 6; la primera es la principal del reporte)
-  $('fFoto').addEventListener('change', async e => {
+  // "Tomar foto" abre la cámara de la tableta/celular (capture); "Desde la galería" elige fotos ya tomadas
+  ['fCam', 'fFoto'].forEach(id => $(id).addEventListener('change', async e => {
     const files = [...(e.target.files || [])]; e.target.value = '';
     for (const f of files) { if (S.photos.length >= MAX_FOTOS) { alert(`Máximo ${MAX_FOTOS} fotos por cubicación.`); break; } try { S.photos.push(await shrinkImage(f, 1600)); } catch (err) { console.error(err); } }
     setPhotos(S.photos, true);
-  });
+  }));
   function setPhotos(list, dirty) {
     S.photos = list;
     $('fotos').innerHTML = list.map((u, i) => `<span class="foto"><img src="${u}" alt="Foto ${i + 1}"><button title="Quitar foto" data-i="${i}">×</button></span>`).join('');
     $('fotos').querySelectorAll('button').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.i, 1); setPhotos(S.photos, true); });
     if (S.rec) { S.rec.photos = list.slice(); S.rec.photo = list[0] || null; if (dirty) markDirty(); }
   }
+  // ================================================================== firmas en pantalla
+  // rec.firmas = { conductor, inspector }: { img (PNG transparente), at (ISO), vol (m³ aceptados), nombre, cc }
+  // La firma acepta la cubicación final del momento: si después cambia, deja de valer y se pide firmar de nuevo.
+  const FIRMAS = { conductor: 'Conductor', inspector: 'Cubicado por' };
+  const fmtDT = iso => new Date(iso).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' });
+  function firmaVol() { try { return S.rec ? Math.round(total().volume * 1000) / 1000 : null; } catch (e) { return null; } }
+  const firmaVigente = x => !!x && (x.vol == null || firmaVol() == null || Math.abs(x.vol - firmaVol()) < 0.0005);
+  function setFirmas(obj, dirty) {
+    S.firmas = Object.assign({ conductor: null, inspector: null }, obj || {});
+    if (S.rec) { S.rec.firmas = Object.assign({}, S.firmas); if (dirty) markDirty(); }
+    renderFirmas();
+  }
+  function renderFirmas() {
+    const names = { conductor: $('fConductor').value.trim(), inspector: $('fInspector').value.trim() };
+    $('firmas').innerHTML = Object.entries(FIRMAS).map(([k, lbl]) => {
+      const x = S.firmas[k], stale = x && !firmaVigente(x);
+      const who = x ? x.nombre : names[k];
+      return `<div class="firma${x ? ' ok' : ''}${stale ? ' stale' : ''}">
+        <div class="flbl">${lbl}${who ? ': <b>' + esc(who) + '</b>' : ''}</div>
+        ${x ? `<img src="${x.img}" alt="Firma · ${esc(lbl)}">
+          <div class="fmeta">${stale ? `⚠ Firmó ${fmt(x.vol)} m³ y la cubicación cambió a ${fmt(firmaVol())} m³. Debe firmar de nuevo.`
+            : `Firmado ${fmtDT(x.at)}${x.vol != null ? ' · acepta ' + fmt(x.vol) + ' m³' : ''}`}</div>`
+          : '<div class="fempty">Sin firma</div>'}
+        <div class="row"><button class="${x && !stale ? '' : 'primary'}" data-sign="${k}">✍ ${x ? 'Volver a firmar' : 'Firmar'}</button>${x ? `<button class="danger small" data-unsign="${k}">Quitar</button>` : ''}</div>
+      </div>`;
+    }).join('');
+    $('firmas').querySelectorAll('[data-sign]').forEach(b => b.onclick = () => openSign(b.dataset.sign));
+    $('firmas').querySelectorAll('[data-unsign]').forEach(b => b.onclick = () => {
+      if (!confirm(`¿Quitar la firma de "${FIRMAS[b.dataset.unsign]}"?`)) return;
+      S.firmas[b.dataset.unsign] = null; setFirmas(S.firmas, true);
+    });
+  }
+  ['fConductor', 'fInspector'].forEach(id => $(id).addEventListener('input', () => renderFirmas()));
+
+  // ---- recuadro de firma (pointer events: lápiz, dedo o mouse; el lápiz usa la presión)
+  const sigCv = $('sigPad'), sigCtx = sigCv.getContext('2d');
+  let sigKey = null, sigLast = null, sigBox = null, sigWho = null;
+  function openSign(k) {
+    if (!S.rec) { alert('Primero carga el escaneo y asigna el llenado: la firma acepta ese resultado.'); return; }
+    const inp = k === 'conductor' ? $('fConductor') : $('fInspector'), name = inp.value.trim();
+    if (!name) { alert(`Escribe el nombre ${k === 'conductor' ? 'del conductor' : 'de quien cubica'} antes de firmar.`); inp.focus(); return; }
+    const f = readForm(), cc = k === 'conductor' ? f.cc : '';
+    sigKey = k; sigWho = { nombre: name, cc };
+    $('sigTitle').textContent = `${FIRMAS[k]}: ${name}${cc ? ' · C.C. ' + cc : ''}`;
+    $('sigSub').textContent = `Acepta la cubicación final de ${fmt(firmaVol())} m³ · placa ${f.placa || '—'}${isTM() && f.placaRemolque ? ' / ' + f.placaRemolque : ''} · ${fmtDate(f.fecha)}`;
+    $('sigModal').classList.remove('hidden'); document.body.classList.add('noscroll');
+    sizePad();
+  }
+  function closeSign() { $('sigModal').classList.add('hidden'); document.body.classList.remove('noscroll'); sigKey = null; sigLast = null; }
+  function sizePad() {
+    const r = sigCv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    sigCv.width = Math.round(r.width * dpr); sigCv.height = Math.round(r.height * dpr);
+    sigCtx.setTransform(dpr, 0, 0, dpr, 0, 0); sigCtx.lineCap = 'round'; sigCtx.lineJoin = 'round';
+    sigCtx.strokeStyle = sigCtx.fillStyle = '#0b1f4d';
+    sigBox = null; $('sigOk').disabled = true;
+  }
+  const sigPt = e => {
+    const r = sigCv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: e.pointerType === 'pen' && e.pressure > 0 ? 1 + e.pressure * 3.2 : 2.6 };
+  };
+  function sigGrow(p) {
+    const b = sigBox || (sigBox = { x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+    b.x0 = Math.min(b.x0, p.x); b.y0 = Math.min(b.y0, p.y); b.x1 = Math.max(b.x1, p.x); b.y1 = Math.max(b.y1, p.y);
+    $('sigOk').disabled = false;
+  }
+  sigCv.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    e.preventDefault(); try { sigCv.setPointerCapture(e.pointerId); } catch (err) { /* sin captura: el trazo sigue igual */ }
+    const p = sigLast = sigPt(e);
+    sigCtx.beginPath(); sigCtx.arc(p.x, p.y, p.w / 2, 0, Math.PI * 2); sigCtx.fill(); sigGrow(p);
+  });
+  sigCv.addEventListener('pointermove', e => {
+    if (!sigLast) return;
+    e.preventDefault();
+    const co = e.getCoalescedEvents ? e.getCoalescedEvents() : [];   // puntos intermedios del lápiz (trazo más fino)
+    for (const ev of (co.length ? co : [e])) {
+      const p = sigPt(ev), q = sigLast;
+      sigCtx.lineWidth = (p.w + q.w) / 2; sigCtx.beginPath(); sigCtx.moveTo(q.x, q.y); sigCtx.lineTo(p.x, p.y); sigCtx.stroke();
+      sigGrow(p); sigLast = p;
+    }
+  });
+  ['pointerup', 'pointercancel'].forEach(t => sigCv.addEventListener(t, () => { sigLast = null; }));
+  $('sigClear').onclick = () => { sigCtx.clearRect(0, 0, sigCv.width, sigCv.height); sigBox = null; $('sigOk').disabled = true; };
+  $('sigCancel').onclick = closeSign;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && sigKey) closeSign(); });
+  window.addEventListener('resize', () => { if (sigKey && !sigBox) sizePad(); });   // girar la tablet antes de firmar
+  $('sigOk').onclick = () => {
+    if (!sigBox || !sigKey) return;
+    const dpr = sigCv.width / sigCv.getBoundingClientRect().width, m = 10;
+    const x0 = Math.max(0, (sigBox.x0 - m) * dpr), y0 = Math.max(0, (sigBox.y0 - m) * dpr);
+    const x1 = Math.min(sigCv.width, (sigBox.x1 + m) * dpr), y1 = Math.min(sigCv.height, (sigBox.y1 + m) * dpr);
+    const w = x1 - x0, h = y1 - y0, k = Math.min(1, 700 / w, 240 / h);
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(sigCv, x0, y0, w, h, 0, 0, c.width, c.height);
+    S.firmas[sigKey] = Object.assign({ img: c.toDataURL('image/png'), at: new Date().toISOString(), vol: firmaVol() }, sigWho);
+    setFirmas(S.firmas, true); closeSign();
+  };
+
   function shrinkImage(file, maxSide, type) {
     return new Promise((res, rej) => {
       const img = new Image(), url = URL.createObjectURL(file);
@@ -415,20 +551,44 @@
     // permiso de la carpeta de respaldo: se pide de inmediato (requiere el clic del usuario)
     const folder = await Registro.getFolder();
     const folderOk = folder ? await Registro.folderReady(folder, true).catch(() => false) : false;
-    S.rec.form = f; S.rec.tipo = S.tipo; S.rec.photos = S.photos.slice(); S.rec.photo = S.photos[0] || null; S.rec.savedAt = new Date().toISOString();
+    S.rec.form = f; S.rec.tipo = S.tipo; S.rec.photos = S.photos.slice(); S.rec.photo = S.photos[0] || null; S.rec.firmas = Object.assign({}, S.firmas); S.rec.savedAt = new Date().toISOString();
     Registro.aggregate(S.rec);
     try {
       if (viewer) S.rec.thumb = viewer.snapshot(320);   // miniatura con el llenado asignado
       await Registro.save(S.rec);
       S.saved = true; renderSaveState(); refreshCount(); refreshDatalists(); checkDuplicates();
     } catch (e) { console.error(e); alert('No se pudo guardar en el navegador: ' + e.message); return; }
-    if (folderOk) {
+    if (Nube.configurado()) {
+      // OneDrive: desde cualquier dispositivo; sin señal queda en cola y se sube al volver internet
       try {
-        await Registro.backupToFolder(folder, S.rec, buildCsv(await safeList()));
-        $('saveState').textContent = `✓ Guardado en historial y en la carpeta "${folder.name}"`;
-      } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo escribir en la carpeta de respaldo: ' + e.message); }
+        $('saveState').textContent = 'Preparando informe y escaneo para OneDrive…';
+        const rec = S.rec, placa = Registro.placaDir(rec);
+        await Nube.encolar(rec.id, placa, await Registro.backupEntries(rec, await respaldoExtras()));
+        $('saveState').innerHTML = `✓ Guardado · subiendo a OneDrive <b>${esc(placa)}</b>…`;
+        const r = await Nube.procesar();
+        $('saveState').innerHTML = r.pendientes === 0 && !r.error && !r.falta
+          ? `✓ Guardado en historial y en OneDrive: <b>${esc(placa)}</b>`
+          : `✓ Guardado en historial · <b style="color:#b35900">pendiente de subir a OneDrive</b> (${esc(r.falta ? 'falta iniciar sesión con Microsoft' : r.error || 'en cola')}).` +
+            (r.falta ? ' <button class="small primary" id="btnNubeLoginNow">Iniciar sesión</button>' : ' Se sube solo cuando haya internet.');
+        if ($('btnNubeLoginNow')) $('btnNubeLoginNow').onclick = () => nubeLogin();
+      } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo preparar la subida a OneDrive: ' + e.message); renderSaveState(); }
+    } else if (folderOk) {
+      try {
+        $('saveState').textContent = 'Guardando informe y escaneo en la carpeta…';
+        await Registro.backupToFolder(folder, S.rec, buildCsv(await safeList()), await respaldoExtras());
+        $('saveState').textContent = `✓ Guardado en historial y en "${folder.name}/${Registro.placaDir(S.rec)}"`;
+      } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo escribir en la carpeta de respaldo: ' + e.message); renderSaveState(); }
+    } else if (!Registro.folderSupported()) {
+      // tableta / celular: el navegador no escribe en carpetas → se descarga un ZIP con la carpeta de la placa
+      try {
+        $('saveState').textContent = 'Preparando el respaldo…';
+        const z = await Registro.backupZip(S.rec, await respaldoExtras());
+        Registro.download(z.blob, z.name);
+        $('saveState').innerHTML = `✓ Guardado · respaldo descargado: <b>${esc(z.name)}</b> (súbelo con la app de OneDrive a <b>${esc((S.cfg.rutaRespaldo || 'la carpeta de cubicaciones').replace(/^OneDrive[^\\/]*[\\/]/, ''))}</b>)`;
+      } catch (e) { console.error(e); alert('Se guardó en el historial, pero no se pudo preparar el respaldo: ' + e.message); renderSaveState(); }
     } else {
-      $('saveState').innerHTML = '✓ Guardado en historial · <b style="color:#b35900">sin carpeta de respaldo</b>';
+      $('saveState').innerHTML = '✓ Guardado en historial · <b style="color:#b35900">sin carpeta de respaldo</b> <button class="small primary" id="btnFolderNow">Configurar carpeta ahora</button>';
+      $('btnFolderNow').onclick = () => $('btnFolder').click();
     }
   });
 
@@ -437,7 +597,7 @@
     const rec = await Registro.get(id); if (!rec) { alert('No se encontró el registro.'); return; }
     S.slots = [null, null]; S.rec = null; setClase(claseKey(rec.form, rec.tipo));
     S.rec = rec; S.ui = 0; S.saved = true;
-    writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice());
+    writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice()); setFirmas(rec.firmas);
     const o = U(rec)[0].opts;
     $('optPlane').value = o.planeMode; $('optTail').checked = !!o.limitTailgate; $('optDead').checked = o.deadZone !== false; $('optCell').value = String(o.cell);
     const ps = U(rec).map(u => u.fill ? u.fill.pct : 100);
@@ -497,7 +657,7 @@
     Registro.aggregate(rec);
     selectUnit(Math.min(S.ui, U(rec).length - 1));
     S.shown = rec;
-    renderSaveState();
+    renderSaveState(); renderFirmas();
   }
   /** Muestra un volco: 3D, cortes, desglose, detalle, estado y aforo */
   function selectUnit(i) {
@@ -603,7 +763,7 @@
     const both = isTM() && $('fillBoth').checked;
     U(S.rec).forEach((u, i) => { if (i === S.ui || both) u.fill = fillFor(pct, i); });
     Registro.aggregate(S.rec);
-    syncFill(src); markDirty();
+    syncFill(src); markDirty(); renderFirmas();
   }
   function syncFill(src) {
     const rec = S.rec, F = cur().fill;
@@ -859,7 +1019,7 @@
     const head = ['tipo', 'clase', 'placa', 'placa_remolque', 'fecha', 'vigente_hasta', 'empresa', 'conductor', 'cc', 'cubicado_por', 'cubicacion_final_m3', 'llenado_asignado_%', 'altura_material_m',
       'capacidad_a_ras_m3', 'caja_LxAxH_m3', 'volumen_muerto_m3',
       'volco1_a_ras_m3', 'volco1_final_m3', 'volco2_a_ras_m3', 'volco2_final_m3',
-      'largo_manual_m', 'ancho_manual_m', 'alto_manual_m', 'volumen_manual_m3', 'largo2_manual_m', 'ancho2_manual_m', 'alto2_manual_m', 'volumen2_manual_m3', 'dif_%', 'var_vs_anterior_%',
+      'largo_manual_m', 'ancho_manual_m', 'alto_manual_m', 'volumen_util_manual_m3', 'volumen_muerto_m3', 'largo2_manual_m', 'ancho2_manual_m', 'alto2_manual_m', 'volumen2_util_manual_m3', 'volumen2_muerto_m3', 'dif_%', 'var_vs_anterior_%',
       'largo_lidar_m', 'ancho_lidar_m', 'prof_media_m', 'material', 'densidad_t_m3', 'peso_estimado_t', 'carga_maxima_t',
       'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones'];
     const n3 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(3).replace('.', ',');
@@ -870,7 +1030,7 @@
       return [tipoOf(e), claseName(f, tipoOf(e)), f.placa, f.placaRemolque, f.fecha, x.vig.exp ? x.vig.exp.toISOString().slice(0, 10) : '', f.empresa, f.conductor, f.cc, f.inspector, n3(fin), n1(e.fillPct ?? 100),
         n3(e.fillHeight), n3(e.volume), n3(e.box), n3(-(e.dead || 0)),
         n3(us[0].volume), n3(us[0].finalVolume), n3(us[1] && us[1].volume), n3(us[1] && us[1].finalVolume),
-        n3(f.largo), n3(f.ancho), n3(f.alto), n3(f.volManual), n3(f.largo2), n3(f.ancho2), n3(f.alto2), n3(f.volManual2), n1(x.diff), n1(x.prevDiff),
+        n3(f.largo), n3(f.ancho), n3(f.alto), n3(f.volManual), n3(f.volMuerto), n3(f.largo2), n3(f.ancho2), n3(f.alto2), n3(f.volManual2), n3(f.volMuerto2), n1(x.diff), n1(x.prevDiff),
         n3(e.length), n3(e.width), n3(e.depth), f.material, n3(f.densidad), f.densidad ? n3(fin * f.densidad) : '', n3(f.cargaMax),
         e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs];
     });
@@ -884,18 +1044,27 @@
       box.innerHTML = '<div class="alert warn">Este navegador no permite carpeta de respaldo automática. Usa Edge o Chrome, o descarga cada registro con "Descargar".</div>';
       $('btnFolder').disabled = true; $('btnBackupAll').disabled = true; $('btnImportFolder').disabled = true; return;
     }
+    const ruta = S.cfg.rutaRespaldo || '';
     if (!h) {
-      box.innerHTML = '<div class="alert warn">⚠ <b>No hay carpeta de respaldo configurada.</b> Los registros solo están en este navegador; si se borran sus datos, se pierden. Configura una carpeta (por ejemplo en OneDrive o una carpeta compartida).</div>';
+      box.innerHTML = '<div class="alert warn">⚠ <b>No hay carpeta de respaldo configurada.</b> Los registros solo están en este navegador; si se borran sus datos, se pierden.' +
+        (ruta ? `<br>Pulsa <b>Configurar carpeta de respaldo…</b> y elige: <code>${esc(ruta)}</code>` : ' Configura una carpeta (por ejemplo en OneDrive o una carpeta compartida).') + '</div>';
     } else {
       const ok = await Registro.folderReady(h, false).catch(() => false);
-      box.innerHTML = ok
-        ? `<div class="alert ok">✓ Carpeta de respaldo: <b>${esc(h.name)}</b>. Cada cubicación guardada se copia automáticamente en <code>${esc(h.name)}/registros</code> y se actualiza <code>historial_cubicaciones.csv</code>.</div>`
-        : `<div class="alert info">Carpeta de respaldo: <b>${esc(h.name)}</b>. El navegador pedirá confirmar el permiso la próxima vez que guardes.</div>`;
+      box.innerHTML = (carpetaEsperada(h) ? '' : `<div class="alert warn">⚠ La carpeta elegida es <b>${esc(h.name)}</b>, pero la configurada es <code>${esc(ruta)}</code>. Pulsa "Configurar carpeta de respaldo…" y elige la correcta.</div>`) + (ok
+        ? `<div class="alert ok">✓ Carpeta de respaldo: <b>${esc(h.name)}</b>. Cada cubicación guardada se copia automáticamente en <code>${esc(h.name)}/PLACA/</code> (informe, ZIP del escaneo LiDAR y .cubicaje) y se actualiza <code>historial_cubicaciones.csv</code>.</div>`
+        : `<div class="alert info">Carpeta de respaldo: <b>${esc(h.name)}</b>. El navegador pedirá confirmar el permiso la próxima vez que guardes.</div>`);
     }
+  }
+  /** ¿la carpeta elegida es la última parte de la ruta configurada? (sin distinguir mayúsculas ni tildes) */
+  function carpetaEsperada(h) {
+    const ruta = (S.cfg.rutaRespaldo || '').trim(); if (!ruta || !h) return true;
+    const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    return norm(ruta.split(/[\\/]/).filter(Boolean).pop() || '') === norm(h.name);
   }
   $('btnFolder').addEventListener('click', async () => {
     try {
       const h = await Registro.chooseFolder();
+      if (!carpetaEsperada(h)) alert(`Elegiste la carpeta "${h.name}", pero la ruta configurada es:\n${S.cfg.rutaRespaldo}\n\nSi no es la correcta, pulsa de nuevo "Configurar carpeta de respaldo…".`);
       const n = (await safeList()).length;
       if (n && confirm(`Carpeta "${h.name}" configurada. ¿Copiar ahora los ${n} registros existentes a esa carpeta?`)) await backupAll(h);
     } catch (e) { if (e.name !== 'AbortError') alert('No se pudo configurar la carpeta: ' + e.message); }
@@ -928,8 +1097,41 @@
   });
   async function doImport(files) {
     $('backupState').innerHTML = `<div class="alert info">Importando ${files.length} archivo(s)…</div>`;
-    const r = await Registro.importFiles(files);
-    alert(`Importación terminada: ${r.nuevos} nuevo(s), ${r.actualizados} actualizado(s), ${files.length - r.nuevos - r.actualizados - r.errores.length} ya existían.` +
+    // respaldos de tableta (PLACA_fecha_respaldo.zip): se importa el .cubicaje y, si hay carpeta, se copian informe y escaneo a la carpeta de la placa
+    const zips = files.filter(f => /\.zip$/i.test(f.name)), errores = [];
+    files = files.filter(f => !/\.zip$/i.test(f.name));
+    const paraCarpeta = [];
+    for (const z of zips) {
+      try {
+        const ix = await Cubicaje.zipIndex(z), cub = ix.entries.filter(e => e.base.endsWith('.cubicaje'));
+        if (!cub.length) throw new Error('no es un respaldo de la app (no tiene .cubicaje)');
+        for (const c of cub) {
+          const id8 = (c.base.match(/_([0-9a-f]{8})\.cubicaje$/i) || [])[1], f = await ix.read(c);
+          files.push(f);
+          const otros = ix.entries.filter(e => e !== c && id8 && e.base.includes('_' + id8));
+          paraCarpeta.push({ f, informe: otros.find(e => e.base.endsWith('_informe.html')), escaneos: otros.filter(e => /_escaneo_LIDAR.*\.zip$/i.test(e.base)), ix });
+        }
+      } catch (e) { errores.push(z.name + ': ' + e.message); }
+    }
+    const r = await Registro.importFiles(files); r.errores.push(...errores);
+    let copiados = 0;
+    if (paraCarpeta.length) {
+      const h = await Registro.getFolder();
+      if (h && await Registro.folderReady(h, true).catch(() => false)) {
+        for (const p of paraCarpeta) {
+          try {
+            const rec = await Registro.fromFileBlob(p.f);
+            const escaneos = []; for (const e of p.escaneos) escaneos.push({ suf: e.base.replace(/^.*_escaneo_LIDAR(.*)\.zip$/i, '$1'), blob: await p.ix.read(e) });
+            await Registro.backupToFolder(h, rec, null, { informe: p.informe ? await p.ix.read(p.informe) : null, escaneos });
+            copiados++;
+          } catch (e) { r.errores.push(p.f.name + ' (carpeta): ' + e.message); }
+        }
+        await Registro.backupToFolder(h, null, buildCsv(await safeList())).catch(() => { });
+      }
+    }
+    alert(`Importación terminada: ${r.nuevos} nuevo(s), ${r.actualizados} actualizado(s), ${files.length - r.nuevos - r.actualizados - (r.errores.length - errores.length)} ya existían.` +
+      (copiados ? `\n${copiados} respaldo(s) de tableta copiados a la carpeta de su placa.` : '') +
+      (paraCarpeta.length && !copiados ? '\nConfigura la carpeta de respaldo para copiar también el informe y el escaneo a la carpeta de la placa.' : '') +
       (r.errores.length ? `\n\nErrores:\n${r.errores.join('\n')}` : ''));
     renderHist(); refreshCount(); refreshDatalists(); renderBackup();
   }
@@ -1005,17 +1207,38 @@
       </div>`;
   }
   $('btnPrint').addEventListener('click', async () => {
-    if (!S.rec) return;
+    if (!S.rec || !await buildReport(true)) return;
+    setTimeout(() => window.print(), 150);
+  });
+  /** logo como data URL (para que el informe guardado en la carpeta lo lleve incluido) */
+  async function logoData() {
+    if (S.cfg.logo) return S.cfg.logo;
+    try {
+      const r = await fetch('logo-ccsn.png'); if (!r.ok) return null;
+      const b = await r.blob(); return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); });
+    } catch (e) { return null; }
+  }
+  /** Arma el reporte en #report. preguntar: avisar si hay firmas que ya no valen (imprimir); devuelve false si el usuario cancela */
+  async function buildReport(preguntar) {
     const rec = S.rec, f = readForm(), tm = isTM(), us = U(rec), keep = S.ui;
     rec.form = f; Registro.aggregate(rec);
+    // firmas: solo salen las que aceptaron la cubicación final actual
+    const firmas = rec.firmas || {}, viejas = Object.keys(FIRMAS).filter(k => firmas[k] && !firmaVigente(firmas[k]));
+    if (preguntar && viejas.length && !confirm(`La cubicación cambió después de firmar (${viejas.map(k => FIRMAS[k]).join(', ')}).\n` +
+      'Esas firmas NO saldrán en el reporte. ¿Imprimir así?\n\n(Cancelar para volver y firmar de nuevo.)')) return false;
+    const sigBlock = (k, txt) => {
+      const x = firmas[k], ok = x && firmaVigente(x);
+      return `<div class="rp-sig">${ok ? `<img src="${x.img}" alt="">` : '<div class="rp-sigsp"></div>'}<div class="rp-sigl">${txt}</div>` +
+        (ok ? `<small>Firmado en tableta ${fmtDT(x.at)} · acepta ${fmt(x.vol)} m³</small>` : '') + '</div>';
+    };
     const T = total(), s = rec.summary, v = vigOf(f.fecha), mt = manualTotal(f, S.tipo), d = mt ? (s.volume - mt) / mt * 100 : null, peso = pesoInfo(f, T.volume, s.volume);
     // gráficos 2D: se abren y redibujan aunque la sección "Planta y cortes" esté plegada
     const cuts = document.querySelector('.cuts'), wasOpen = cuts.open; cuts.open = true;
     const parts = us.map((u, i) => unitReport(i, f));
     drawTrain(); const imgTrain = tm ? $('cvTrain').toDataURL('image/png') : '';
     selectUnit(keep); cuts.open = wasOpen;
-    const F = us[0].fill, cfg = S.cfg, logo = cfg.logo || 'logo.png', fotos = rec.photos || [];
-    $('report').innerHTML = `
+    const F = us[0].fill, cfg = S.cfg, logo = await logoData() || 'logo-ccsn.png', fotos = rec.photos || [];
+    $('report').innerHTML = formatoOficial(f, firmas, logo, tm) + `
       <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>Reporte de cubicación · ${esc(claseName(f, S.tipo))} · LiDAR</h1>
         <div>${esc([cfg.org, cfg.proyecto].filter(Boolean).join(' · '))}</div></div><div class="rp-date">Fecha: ${fmtDate(f.fecha)}${v.state !== 'none' ? '<br>Vigente hasta: ' + v.exp.toLocaleDateString('es-CO') : ''}<br>Escaneo: ${esc(us.map(u => u.scan.name).filter((x, i, a) => a.indexOf(x) === i).join(' + '))}<br>${rec.scan.date ? new Date(rec.scan.date).toLocaleString('es-CO') : ''}</div></div>
       <div class="rp-grid">
@@ -1049,13 +1272,177 @@
         ${fotos.length > 1 ? `<div class="rp-box rp-full"><h3>Más fotos del vehículo</h3><div class="rp-fotos">${fotos.slice(1).map(p => `<img src="${p}">`).join('')}</div></div>` : ''}
         ${f.obs ? `<div class="rp-box rp-full"><h3>Observaciones</h3>${esc(f.obs)}</div>` : ''}
       </div>
-      <div class="rp-sign"><div>Cubicado por: ${esc(f.inspector)}</div><div>Conductor: ${esc(f.conductor)} · C.C. ${esc(f.cc)}</div></div>`;
+      <div class="rp-sign">${sigBlock('inspector', `Cubicado por: ${esc(f.inspector)}`)}${sigBlock('conductor', `Conductor: ${esc(f.conductor)} · C.C. ${esc(f.cc)}`)}</div>`;
     // esperar a que todas las imágenes estén listas antes de abrir la impresión
     // (decode() no sirve aquí: el reporte está oculto en pantalla y nunca resuelve)
     await Promise.all([...$('report').querySelectorAll('img')].map(im => im.complete ? null :
       new Promise(r => { im.onload = im.onerror = r; setTimeout(r, 2000); })));
-    setTimeout(() => window.print(), 150);
+    return true;
+  }
+
+  /** Informe como página HTML independiente (se guarda en la carpeta de la placa; se abre y se imprime igual) */
+  async function informeHtml() {
+    let css = ''; try { css = await (await fetch('estilos.css')).text(); } catch (e) { }
+    css = css.replace(/@media print\s*\{/g, '@media all {');      // los estilos del reporte valen también en pantalla
+    const f = S.rec.form, titulo = `Informe de cubicación ${f.placa || ''} ${f.fecha || ''}`.trim();
+    return new Blob([`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(titulo)}</title><style>${css}</style>
+<style>@media screen { body { background: #e7ebe9; margin: 0; } #report { background: #fff; max-width: 200mm; margin: 14px auto; padding: 12mm; box-shadow: 0 2px 14px rgba(0,0,0,.18); }
+.fo { margin-bottom: 18mm; padding-bottom: 10mm; border-bottom: 2px dashed #bbb; }
+.imprimir { position: sticky; top: 0; z-index: 5; text-align: center; padding: 8px; background: #2f9a41; }
+.imprimir button { font: 600 15px "Segoe UI", sans-serif; padding: 8px 22px; border-radius: 8px; border: 0; cursor: pointer; } }
+@media print { .imprimir { display: none; } }</style></head>
+<body><div class="imprimir"><button onclick="print()">Imprimir / Guardar PDF</button></div><div id="report">${$('report').innerHTML}</div></body></html>`], { type: 'text/html' });
+  }
+  /** ZIP del escaneo LiDAR original de cada volco (tal como se cargó) */
+  async function escaneosZip() {
+    const srcs = []; S.slots.forEach(s => { if (s && s.src && !srcs.some(x => x.src === s.src)) srcs.push(s); });
+    const out = [];
+    for (const [i, s] of srcs.entries()) {
+      const blob = s.src.zip || await Registro.makeZip(s.src.files.map(x => ({ name: (s.label || 'escaneo') + '/' + x.name, blob: x })));
+      out.push({ suf: srcs.length > 1 ? '_volco' + (i + 1) : '', blob });
+    }
+    return out;
+  }
+  async function respaldoExtras() {
+    const keep = S.ui; await buildReport(false); selectUnit(keep);
+    return { informe: await informeHtml(), escaneos: await escaneosZip() };
+  }
+  // pruebas: archivos que se guardarían en la carpeta de la placa
+  window.cubicajeRespaldoPrueba = async () => S.rec ? Object.assign({ rec: S.rec }, await respaldoExtras()) : null;
+
+  // ================================================================== formato oficial (primera hoja del reporte)
+  // Hoja de "medición manual" con el formato codificado de la empresa, llena con los datos y con esquemas
+  // dibujados como a mano alzada sobre la cuadrícula.
+  const HW = `font-family:'Segoe Print','Bradley Hand','Comic Sans MS','Dancing Script',cursive`;
+  function formatoOficial(f, firmas, logo, tm) {
+    const c = S.cfg, partes = (tm ? [0, 1] : [0]).map(i => manualParts(f, i));
+    const utilTot = partes.every(p => p.util != null) ? partes.reduce((s, p) => s + p.util, 0) : null;
+    const fecha = f.fecha ? f.fecha.split('-').reverse().join('/') : '';
+    const placa = tm && f.placaRemolque ? `${f.placa} / ${f.placaRemolque}` : f.placa;
+    // el formato es de la medición manual: lleva las firmas hechas en la app (no depende del llenado LiDAR)
+    const firma = k => { const x = firmas[k]; return x && x.img ? `<img src="${x.img}" alt="">` : '<span class="fo-fsp">[Firma en documento impreso]</span>'; };
+    const obs = f.obs || '';
+    return `<div class="fo">
+      <table class="fo-head"><tr><td class="fo-logo">${logo ? `<img src="${logo}" alt="" onerror="this.remove()">` : ''}</td>
+        <td class="fo-tit">${esc(c.fmtTitulo || 'CUBICAJE VOLQUETAS')}</td>
+        <td class="fo-cod">${esc(c.fmtCodigo || '')}<br>${c.fmtRev ? '(' + esc(c.fmtRev) + ')' : ''}<br>${c.fmtFecha ? 'Fecha: ' + esc(c.fmtFecha) : ''}</td></tr></table>
+      <div class="fo-datos">
+        <div class="fo-l"><span>EMPRESA SUBCONTRATISTA:</span><b style="${HW}">${esc(f.empresa || '')}</b></div>
+        <div class="fo-r"><span>FECHA (D/M/A):</span><b style="${HW}">${esc(fecha)}</b></div>
+        <div class="fo-l"><span>NOMBRE DE CONDUCTOR:</span><b style="${HW}">${esc(f.conductor || '')}</b></div>
+        <div class="fo-r"><span>PLACA:</span><b style="${HW}">${esc(placa || '')}</b></div>
+      </div>
+      <div class="fo-grid">${esquemaSvg(partes, tm)}</div>
+      <div class="fo-vol"><span>VOLUMEN ÚTIL (m3):</span><b style="${HW}">${utilTot != null ? fmt(utilTot) : ''}</b></div>
+      <div class="fo-obs"><div class="fo-obst">OBSERVACIONES:</div><div class="fo-lines" style="${HW}">${esc(obs)}</div></div>
+      <table class="fo-firmas">
+        <tr><th></th><th>Responsable / Medidor ${esc(c.fmtSigla || '')}</th><th>Responsable / Conductor Subcontratista</th></tr>
+        <tr><th>Nombre:</th><td style="${HW}">${esc((firmas.inspector && firmas.inspector.nombre) || f.inspector || '')}</td><td style="${HW}">${esc((firmas.conductor && firmas.conductor.nombre) || f.conductor || '')}${f.cc ? ' · C.C. ' + esc(f.cc) : ''}</td></tr>
+        <tr class="fo-frow"><th>Firma:</th><td>${firma('inspector')}</td><td>${firma('conductor')}</td></tr>
+      </table>
+    </div>`;
+  }
+  /** Esquemas a mano alzada: caja del volco (L × A × H), cajón del pistón (trapecio) y cálculos */
+  function esquemaSvg(partes, tm) {
+    const W = 760, H = 470, FS = tm ? 14 : 16;
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const j = (a = 1.6) => (rnd() - 0.5) * 2 * a;
+    // trazo de lápiz: dos pasadas levemente distintas y curvas
+    const ln = (x1, y1, x2, y2, w = 1.7) => {
+      let d = ''; for (let p = 0; p < 2; p++) {
+        const mx = (x1 + x2) / 2 + j(2.2), my = (y1 + y2) / 2 + j(2.2);
+        d += `M${(x1 + j()).toFixed(1)} ${(y1 + j()).toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${(x2 + j()).toFixed(1)} ${(y2 + j()).toFixed(1)}`;
+      }
+      return `<path d="${d}" fill="none" stroke="#1d2f6f" stroke-width="${w}" stroke-linecap="round" opacity=".9"/>`;
+    };
+    const tx = (x, y, s, size = 17, anchor = 'start', rot = 0) => `<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}" fill="#1d2f6f" style="${HW}" transform="rotate(${(rot + j(0.8)).toFixed(1)} ${x} ${y})">${esc(s)}</text>`;
+    // cota con flechas
+    const cota = (x1, y1, x2, y2, label, lx, ly, anchor = 'middle', rot = 0) => {
+      const a = Math.atan2(y2 - y1, x2 - x1), h = 7, fl = (x, y, s) => ln(x, y, x + s * h * Math.cos(a - 0.45), y + s * h * Math.sin(a - 0.45), 1.2) + ln(x, y, x + s * h * Math.cos(a + 0.45), y + s * h * Math.sin(a + 0.45), 1.2);
+      return ln(x1, y1, x2, y2, 1.2) + fl(x1, y1, 1) + fl(x2, y2, -1) + tx(lx, ly, label, FS, anchor, rot);
+    };
+    const n = v => v == null ? '?' : fmt(v);
+    const parts = partes.map((p, i) => {
+      const ox = tm ? i * W / 2 : 0, w = tm ? W / 2 : W, s = [];
+      if (tm) s.push(tx(ox + 18, 30, `Volco ${i + 1} · ${i ? 'trasero' : 'delantero'}`, 18));
+      if (!p.L && !p.A && !p.H) { s.push(tx(ox + 30, 80, 'Sin medición manual', 16)); return s.join(''); }
+      // caja en perspectiva caballera, proporcional pero dentro de límites razonables
+      const Lp = tm ? 170 : 240, Hp = Math.max(55, Math.min(tm ? 80 : 130, (p.H && p.L ? p.H / p.L : 0.32) * Lp * 1.25)),
+        Dp = Math.max(36, Math.min(80, (p.A && p.L ? p.A / p.L : 0.5) * Lp * 0.45)), dx = Dp * 0.87, dy = Dp * 0.5;
+      const x0 = ox + (tm ? 72 : 100), y0 = (tm ? 60 : 50) + dy + Hp;           // esquina inferior izquierda del frente
+      const P = { a: [x0, y0], b: [x0 + Lp, y0], c: [x0 + Lp, y0 - Hp], d: [x0, y0 - Hp] };
+      const B = k => [P[k][0] + dx, P[k][1] - dy];
+      [['a', 'b'], ['b', 'c'], ['c', 'd'], ['d', 'a']].forEach(([u, v]) => s.push(ln(...P[u], ...P[v], 2)));
+      s.push(ln(...P.d, ...B('d'), 2), ln(...P.c, ...B('c'), 2), ln(...B('d'), ...B('c'), 2), ln(...P.b, ...B('b'), 2), ln(...B('b'), ...B('c'), 2));
+      s.push(`<g opacity=".45">${ln(...P.a, ...B('a'), 1.1)}${ln(...B('a'), ...B('b'), 1.1)}${ln(...B('a'), ...B('d'), 1.1)}</g>`);  // aristas ocultas
+      s.push(cota(P.a[0], y0 + 18, P.b[0], y0 + 18, `L = ${n(p.L)} m`, (P.a[0] + P.b[0]) / 2, y0 + 40));
+      s.push(cota(x0 - 18, y0, x0 - 18, y0 - Hp, (tm ? 'H=' : 'H = ') + n(p.H), x0 - 24, y0 - Hp / 2 + 5, 'end'));
+      s.push(cota(P.b[0] + 14, y0 + 6, B('b')[0] + 14, B('b')[1] + 6, `A = ${n(p.A)} m`, B('b')[0] + 16, B('b')[1] + 26, 'start', -28));
+      // cajón del pistón (trapecio) dibujado aparte, con rayado
+      const cy = y0 + (tm ? 92 : 110);
+      if (p.BM) {
+        const tb = tm ? 110 : 150, k = p.Bm && p.BM ? Math.max(0.15, Math.min(1, p.Bm / p.BM)) : 0.5, th = Math.max(34, Math.min(tm ? 48 : 70, (p.mh && p.BM ? p.mh / p.BM : 0.5) * tb));
+        const tx0 = x0 + 10, T = [[tx0, cy + th], [tx0 + tb, cy + th], [tx0 + tb, cy + th - th], [tx0 + tb - tb * k, cy]];
+        // trapecio rectángulo: base mayor abajo, base menor arriba pegada a la pared del frente
+        s.push(ln(...T[0], ...T[1], 1.9), ln(...T[1], ...T[2], 1.9), ln(...T[2], ...T[3], 1.9), ln(...T[3], ...T[0], 1.9));
+        for (let q = 1; q < 7; q++) { const t = q / 7, xa = tx0 + tb * t, top = t < 1 - k ? cy + th - th * (t / (1 - k)) : cy; s.push(`<g opacity=".5">${ln(xa, cy + th - 2, Math.min(xa + 14, tx0 + tb), Math.max(top + 4, cy + 2), 1)}</g>`); }
+        s.push(cota(T[0][0], cy + th + 16, T[1][0], cy + th + 16, `B = ${n(p.BM)}`, (T[0][0] + T[1][0]) / 2, cy + th + 36));
+        s.push(cota(T[3][0], cy - 12, T[2][0], cy - 12, `b = ${n(p.Bm)}`, (T[3][0] + T[2][0]) / 2, cy - 18));
+        s.push(cota(tx0 + tb + 14, cy + th, tx0 + tb + 14, cy, `h = ${n(p.mh)}`, tx0 + tb + 31, cy + th / 2 + 5));
+        s.push(tx(tx0, cy + th + 60, `ancho a = ${n(p.ma)} m`, 15));
+        s.push(tx(tx0 - 2, cy - (tm ? 34 : 40), 'Vol. muerto (cajón pistón)', tm ? 14 : 15));
+      }
+      // cálculos
+      const cx = x0 + Lp + dx + 80, cy0 = 70, L = [];
+      if (p.caja != null) L.push(`V caja = L × A × H`, `= ${n(p.L)} × ${n(p.A)} × ${n(p.H)}`, `= ${fmt(p.caja)} m³`);
+      if (p.muerto != null) L.push(`V muerto = (B + b)/2 × h × a`, `= (${n(p.BM)} + ${n(p.Bm || 0)})/2 × ${n(p.mh)} × ${n(p.ma)}`, `= ${fmt(p.muerto)} m³`);
+      if (p.util != null) L.push(...[].concat(p.caja != null && p.muerto != null && Math.abs(p.caja - p.muerto - p.util) < 0.006
+        ? [`V útil = V caja − V muerto`, `= ${fmt(p.caja)} − ${fmt(p.muerto)} = ${fmt(p.util)} m³`] : `V útil = ${fmt(p.util)} m³`));
+      if (!tm) L.forEach((t, q) => s.push(tx(cx, cy0 + q * 30 + (q >= 3 ? 14 : 0) + (q >= 6 ? 14 : 0), t, q === L.length - 1 ? 18 : 16)));
+      else {
+        const c2 = [p.caja != null ? `V caja = ${fmt(p.caja)} m³` : '', p.muerto != null ? `V muerto = ${fmt(p.muerto)} m³` : ''].filter(Boolean).join(' · ');
+        if (c2) s.push(tx(ox + 20, H - 82, c2, 15));
+        if (p.util != null) s.push(tx(ox + 20, H - 56, `V útil = ${fmt(p.util)} m³`, 17));
+      }
+      return s.join('');
+    });
+    const tot = tm && partes.every(p => p.util != null) ? tx(W / 2, H - 16, `V útil total = ${fmt(partes[0].util)} + ${fmt(partes[1].util)} = ${fmt(partes[0].util + partes[1].util)} m³`, 19, 'middle') : '';
+    return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+      <defs><pattern id="foG" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M19 0H0V19" fill="none" stroke="#9aa5ab" stroke-width=".7"/></pattern></defs>
+      <rect width="${W}" height="${H}" fill="url(#foG)"/>${tm ? ln(W / 2, 14, W / 2, H - 46, 1) : ''}${parts.join('')}${tot}</svg>`;
+  }
+
+  // ================================================================== OneDrive
+  async function nubeLogin() {
+    if (!Nube.configurado()) { alert('Falta el ID de aplicación de Microsoft en Configuración → OneDrive.'); return; }
+    if (S.rec && !S.saved && !confirm('Se abrirá la página de Microsoft para iniciar sesión y la cubicación sin guardar se perderá. ¿Continuar?')) return;
+    S.saved = true;   // evita el aviso de "salir de la página"
+    Nube.login(await Nube.cuenta());
+  }
+  async function renderNube(info) {
+    const btn = $('nubeBtn'), box = $('nubeState');
+    if (!Nube.configurado()) { btn.hidden = true; box.innerHTML = '<div class="alert info">La subida automática a OneDrive no está activada (falta el ID de aplicación en Configuración → OneDrive).</div>'; return; }
+    const n = await Nube.pendientes(), con = await Nube.conectado(), cta = await Nube.cuenta();
+    btn.hidden = false;
+    btn.className = 'nubeBtn' + (!con ? ' err' : n ? ' warn' : ' ok');
+    btn.textContent = info && info.subiendo ? `☁ Subiendo ${info.subiendo}…` : !con ? '☁ Iniciar sesión OneDrive' : n ? `☁ ${n} pendiente(s)` : '☁ OneDrive al día';
+    box.innerHTML = `<div class="alert ${con ? (n ? 'warn' : 'ok') : 'warn'}">☁ <b>OneDrive</b>: ${con ? 'conectado como <b>' + esc(cta || '') + '</b>' : 'sin iniciar sesión'}` +
+      ` · destino <code>${esc(S.cfg.msLink ? 'carpeta compartida (enlace)' : S.cfg.rutaRespaldo)}</code>` +
+      (n ? ` · <b>${n} cubicación(es) pendiente(s) de subir</b>` : ' · todo subido') +
+      (info && info.error ? `<br>⚠ ${esc(info.error)}` : '') + '</div>' +
+      `<div class="row">${con ? '<button id="btnNubeSync" class="primary">Subir pendientes ahora</button><button id="btnNubeOut">Cerrar sesión</button>' : '<button id="btnNubeIn" class="primary">Iniciar sesión con Microsoft</button>'}</div>`;
+    if ($('btnNubeIn')) $('btnNubeIn').onclick = nubeLogin;
+    if ($('btnNubeOut')) $('btnNubeOut').onclick = async () => { if (confirm('¿Cerrar la sesión de OneDrive en este dispositivo?')) { await Nube.salir(); renderNube(); } };
+    if ($('btnNubeSync')) $('btnNubeSync').onclick = () => Nube.procesar();
+  }
+  Nube.alCambiar(info => renderNube(info));
+  $('nubeBtn').addEventListener('click', async () => {
+    if (!await Nube.conectado()) return nubeLogin();
+    const r = await Nube.procesar();
+    if (r.error) alert('OneDrive: ' + r.error); else if (r.falta) nubeLogin();
   });
+  $('cMsUri').textContent = Nube.redirectUri();
 
   // ================================================================== inicio
   $('fFecha').value = today();
@@ -1063,9 +1450,13 @@
   refreshCount(); refreshDatalists();
   (async () => {
     await loadCfg();
+    const v = await Nube.volverDeLogin();
+    if (v === true) { setStatus('✓ Sesión de Microsoft iniciada: las cubicaciones se subirán a OneDrive.', 'ok'); renderNube(); }
+    else if (v) setStatus('OneDrive: ' + v, 'err');
+    if (Nube.configurado()) Nube.procesar();
     // aviso inicial si hay registros sin carpeta de respaldo
     const n = (await safeList()).length, h = await Registro.getFolder().catch(() => null);
-    if (n && !h && Registro.folderSupported()) setStatus(`Hay ${n} cubicación(es) guardadas solo en este navegador. Configura una carpeta de respaldo en "Historial y control".`, 'err');
+    if (n && !h && Registro.folderSupported() && !Nube.configurado()) setStatus(`Hay ${n} cubicación(es) guardadas solo en este navegador. Configura una carpeta de respaldo en "Historial y control".`, 'err');
   })();
   window.addEventListener('beforeunload', e => { if (S.rec && !S.saved) { e.preventDefault(); e.returnValue = ''; } });
 })();

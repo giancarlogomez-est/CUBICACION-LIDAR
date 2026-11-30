@@ -4,12 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cubicación LIDAR · Volquetas y tractomulas</title>
-<link rel="icon" href="logo.png">
-<link rel="stylesheet" href="estilos.css?v=2.2.4">
+<link rel="icon" href="iconos/icono-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f9a41">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cubicación">
+<link rel="stylesheet" href="estilos.css?v=2.7.0">
 </head>
 <body>
 <header class="top">
-  <img src="logo.png" alt="Logo" class="logo" id="logoImg" onerror="this.style.display='none'">
+  <img src="logo-ccsn.png" alt="Logo" class="logo" id="logoImg" onerror="this.style.display='none'">
   <div class="brand">
     <h1>Cubicación LIDAR <small>volquetas y tractomulas</small></h1>
     <span id="orgName"></span>
@@ -19,6 +25,7 @@
     <button class="tab" data-page="pHist">Historial y control <span class="badge" id="histCount">0</span></button>
     <button class="tab" data-page="pConf">Configuración</button>
   </nav>
+  <button id="nubeBtn" class="nubeBtn" hidden></button>
 </header>
 
 <!-- ============================================================ NUEVA CUBICACIÓN -->
@@ -51,18 +58,26 @@
         <div class="dropz" data-slot="0">
           <div class="droptitle" id="dropTitle0"></div>
           <div class="dropicon">⬇</div>
-          <p><b>Arrastra aquí la carpeta</b> exportada de SiteScape<br><small>(debe contener <code>capture.json</code> y <code>Cloud.log</code>)</small></p>
-          <label class="btn primary">Seleccionar carpeta…
+          <p class="dz-pc"><b>Arrastra aquí la carpeta</b> exportada de SiteScape<br><small>(debe contener <code>capture.json</code> y <code>Cloud.log</code>)</small></p>
+          <p class="dz-movil"><b>Elige el ZIP</b> exportado de SiteScape<br><small>o los archivos <code>capture.json</code> y <code>Cloud.log</code> juntos (mantén presionado para elegir varios)</small></p>
+          <label class="btn primary dz-carpeta">Seleccionar carpeta…
             <input type="file" webkitdirectory directory multiple hidden>
+          </label>
+          <label class="btn dz-archivos">ZIP o archivos…
+            <input type="file" multiple hidden>
           </label>
           <div class="dropstate"></div>
         </div>
         <div class="dropz hidden" data-slot="1">
           <div class="droptitle">Volco 2 · trasero</div>
           <div class="dropicon">⬇</div>
-          <p><b>Arrastra aquí la carpeta</b> del segundo escaneo</p>
-          <label class="btn primary">Seleccionar carpeta…
+          <p class="dz-pc"><b>Arrastra aquí la carpeta</b> del segundo escaneo</p>
+          <p class="dz-movil"><b>Elige el ZIP</b> del segundo escaneo<br><small>o sus archivos <code>capture.json</code> y <code>Cloud.log</code></small></p>
+          <label class="btn primary dz-carpeta">Seleccionar carpeta…
             <input type="file" webkitdirectory directory multiple hidden>
+          </label>
+          <label class="btn dz-archivos">ZIP o archivos…
+            <input type="file" multiple hidden>
           </label>
           <div class="dropstate"></div>
         </div>
@@ -121,7 +136,17 @@
         <label>Largo (m)<input id="fLargo" type="number" step="0.01" min="0"></label>
         <label>Ancho (m)<input id="fAncho" type="number" step="0.01" min="0"></label>
         <label>Alto (m)<input id="fAlto" type="number" step="0.01" min="0"></label>
-        <label>Volumen manual (m³)<input id="fVolManual" type="number" step="0.01" min="0"></label>
+        <label>Volumen útil (m³)<input id="fVolManual" type="number" step="0.01" min="0"></label>
+      </div>
+      <div class="muerto">
+        <div class="muerto-t">Volumen muerto · cajón del pistón (trapecio)</div>
+        <div class="form form5">
+          <label>Base mayor (m)<input id="fMBM" type="number" step="0.01" min="0"></label>
+          <label>Base menor (m)<input id="fMBm" type="number" step="0.01" min="0"></label>
+          <label>Alto (m)<input id="fMAlto" type="number" step="0.01" min="0"></label>
+          <label>Ancho (m)<input id="fMAncho" type="number" step="0.01" min="0"></label>
+          <label>V. muerto (m³)<input id="fVolMuerto" type="text" readonly tabindex="-1"></label>
+        </div>
       </div>
       <div class="only-tm hidden">
         <h3 class="subh">Medición manual con flexómetro · volco 2 (trasero)</h3>
@@ -129,10 +154,21 @@
           <label>Largo (m)<input id="fLargo2" type="number" step="0.01" min="0"></label>
           <label>Ancho (m)<input id="fAncho2" type="number" step="0.01" min="0"></label>
           <label>Alto (m)<input id="fAlto2" type="number" step="0.01" min="0"></label>
-          <label>Volumen manual (m³)<input id="fVolManual2" type="number" step="0.01" min="0"></label>
+          <label>Volumen útil (m³)<input id="fVolManual2" type="number" step="0.01" min="0"></label>
+        </div>
+        <div class="muerto">
+          <div class="muerto-t">Volumen muerto · cajón del pistón (trapecio) · volco 2</div>
+          <div class="form form5">
+            <label>Base mayor (m)<input id="fMBM2" type="number" step="0.01" min="0"></label>
+            <label>Base menor (m)<input id="fMBm2" type="number" step="0.01" min="0"></label>
+            <label>Alto (m)<input id="fMAlto2" type="number" step="0.01" min="0"></label>
+            <label>Ancho (m)<input id="fMAncho2" type="number" step="0.01" min="0"></label>
+            <label>V. muerto (m³)<input id="fVolMuerto2" type="text" readonly tabindex="-1"></label>
+          </div>
         </div>
       </div>
-      <p class="note">El volumen manual se calcula como largo × ancho × alto; puedes escribir otro valor si la medición se hizo distinto.</p>
+      <p class="note">Volumen útil = largo × ancho × alto − volumen muerto. Volumen muerto = (base mayor + base menor) ÷ 2 × alto × ancho.
+        Puedes escribir otro volumen útil si la medición se hizo distinto.</p>
       <h3 class="subh">Material y peso estimado (opcional)</h3>
       <div class="form form3">
         <label>Material que transporta
@@ -143,10 +179,14 @@
       </div>
       <h3 class="subh">Fotos del vehículo</h3>
       <div class="photoRow">
-        <label class="btn">Anexar fotos…<input id="fFoto" type="file" accept="image/*" multiple hidden></label>
+        <label class="btn primary">📷 Tomar foto<input id="fCam" type="file" accept="image/*" capture="environment" hidden></label>
+        <label class="btn">Desde la galería…<input id="fFoto" type="file" accept="image/*" multiple hidden></label>
         <div id="fotos" class="fotos"></div>
       </div>
       <label class="obs">Observaciones<textarea id="fObs" rows="2"></textarea></label>
+      <h3 class="subh">Firmas</h3>
+      <div id="firmas" class="firmas"></div>
+      <p class="note">Firma en la pantalla con el lápiz o el dedo. La firma acepta la cubicación final que muestra el resultado y sale en el reporte.</p>
       <datalist id="lstEmpresas"></datalist><datalist id="lstConductores"></datalist><datalist id="lstInspectores"></datalist>
     </section>
   </div>
@@ -315,15 +355,20 @@
   </section>
   <section class="card">
     <h2>Respaldo de la información</h2>
+    <div id="nubeState"></div>
     <div id="backupState"></div>
     <div class="row" style="margin-top:10px">
       <button id="btnFolder" class="primary">Configurar carpeta de respaldo…</button>
       <button id="btnBackupAll">Respaldar todo ahora</button>
       <button id="btnImportFolder">Importar desde la carpeta</button>
-      <button id="btnImport">Importar archivos .cubicaje…</button>
-      <input id="fImport" type="file" accept=".cubicaje" multiple hidden>
+      <button id="btnImport">Importar .cubicaje o respaldos de tableta…</button>
+      <input id="fImport" type="file" accept=".cubicaje,.zip" multiple hidden>
     </div>
-    <p class="note">Cada cubicación se guarda como un archivo <code>PLACA_fecha_id.cubicaje</code> (con su modelo 3D, datos, fotos y estado).
+    <p class="note">En la carpeta de respaldo se crea <b>una carpeta por placa</b>. Dentro queda, por cada cubicación, el <b>informe</b>
+      (<code>PLACA_fecha_informe.html</code>: ábrelo y pulsa "Imprimir / Guardar PDF"), el <b>ZIP del escaneo LiDAR</b> y el archivo
+      <code>.cubicaje</code> (modelo 3D, datos, fotos y estado) para volver a abrirla en la app.
+      En tableta o celular el navegador no puede escribir en carpetas: al guardar se descarga un ZIP de respaldo
+      (<code>PLACA_fecha_respaldo.zip</code>); en el PC, "Importar .cubicaje o respaldos de tableta…" lo pasa al historial y a la carpeta de la placa.
       Para pasar el historial a otro computador: abre el aplicativo allí, configura la misma carpeta y pulsa "Importar desde la carpeta".
       Los registros hechos con la versión anterior del aplicativo (solo volquetas) se abren e importan sin cambios.</p>
   </section>
@@ -341,10 +386,30 @@
       <label>Tolerancia LiDAR vs. flexómetro (%)<input id="cTolFlex" type="number" min="0" step="0.5"></label>
       <label>Tolerancia vs. cubicación anterior de la misma placa (%)<input id="cTolPrev" type="number" min="0" step="0.5"></label>
     </div>
+    <h3 class="subh">Carpeta de respaldo</h3>
+    <div class="form">
+      <label class="span2">Ruta donde se centralizan las cubicaciones (la app la muestra para elegirla en cada PC)<input id="cRutaResp" type="text"></label>
+    </div>
+    <h3 class="subh">OneDrive · subida automática desde cualquier dispositivo</h3>
+    <div class="form">
+      <label>ID de aplicación (cliente) de Microsoft<input id="cMsClient" type="text" placeholder="00000000-0000-0000-0000-000000000000"></label>
+      <label>ID de directorio (inquilino)<input id="cMsTenant" type="text" placeholder="organizations"></label>
+      <label class="span2">Enlace de la carpeta compartida (opcional: si se deja vacío se usa la ruta de arriba en el OneDrive de quien inicia sesión)<input id="cMsLink" type="text" placeholder="https://ohlagroup-my.sharepoint.com/:f:/…"></label>
+    </div>
+    <p class="note">Con el ID de aplicación, cada cubicación guardada en la tableta, el celular o el PC se sube sola a la carpeta de su placa en OneDrive
+      (si no hay señal, queda pendiente y se sube al volver internet). URI de redirección que debe estar registrada: <code id="cMsUri"></code></p>
+    <h3 class="subh">Formato oficial (primera hoja del reporte)</h3>
+    <div class="form">
+      <label class="span2">Título del formato<input id="cFmtTitulo" type="text"></label>
+      <label>Código del formato<input id="cFmtCodigo" type="text"></label>
+      <label>Revisión<input id="cFmtRev" type="text"></label>
+      <label>Fecha del formato<input id="cFmtFecha" type="text"></label>
+      <label>Sigla de la empresa (Responsable / Medidor …)<input id="cFmtSigla" type="text"></label>
+    </div>
     <h3 class="subh">Logo</h3>
     <div class="photoRow">
       <label class="btn">Cambiar logo…<input id="cLogo" type="file" accept="image/*" hidden></label>
-      <button id="cLogoDel">Usar el logo por defecto (logo.png)</button>
+      <button id="cLogoDel">Usar el logo por defecto (Sabana Norte)</button>
       <img id="cLogoPrev" alt="" style="max-height:60px">
     </div>
     <div class="row" style="margin-top:16px">
@@ -358,12 +423,33 @@
 <!-- ============================================================ REPORTE (solo impresión) -->
 <div id="report"></div>
 
+<!-- ============================================================ FIRMA EN PANTALLA -->
+<div id="sigModal" class="sigmodal hidden" role="dialog" aria-modal="true" aria-labelledby="sigTitle">
+  <div class="sigbox">
+    <div class="sighead"><b id="sigTitle"></b><span id="sigSub"></span></div>
+    <canvas id="sigPad"></canvas>
+    <div class="sigfoot">
+      <span class="note">Firme dentro del recuadro con el lápiz o el dedo.</span>
+      <div class="row"><button id="sigClear">Borrar</button><button id="sigCancel">Cancelar</button><button id="sigOk" class="primary" disabled>Aceptar firma</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ APP INSTALABLE -->
+<div id="pwaBar" class="pwabar hidden" role="status">
+  <span id="pwaMsg"></span>
+  <button id="pwaGo" class="primary small"></button>
+  <button id="pwaNo" class="small" title="Cerrar">×</button>
+</div>
+
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.2.4"></script>
-<script src="estado.js?v=2.2.4"></script>
-<script src="registro.js?v=2.2.4"></script>
-<script src="visor3d.js?v=2.2.4"></script>
-<script src="graficos.js?v=2.2.4"></script>
-<script src="app.js?v=2.2.4"></script>
+<script src="cubicaje.js?v=2.7.0"></script>
+<script src="estado.js?v=2.7.0"></script>
+<script src="registro.js?v=2.7.0"></script>
+<script src="visor3d.js?v=2.7.0"></script>
+<script src="graficos.js?v=2.7.0"></script>
+<script src="nube.js?v=2.7.0"></script>
+<script src="app.js?v=2.7.0"></script>
+<script src="pwa.js?v=2.7.0"></script>
 </body>
 </html>

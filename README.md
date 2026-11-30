@@ -5,7 +5,33 @@ LiDAR del iPhone**. Se escanea el interior del volco con [SiteScape](https://www
 arrastra la carpeta exportada a la app y esta calcula la capacidad a ras, simula el llenado, evalúa el
 estado del volco y deja un registro con modelo 3D, reporte en PDF e historial de control.
 
-Abrir `app/index.html` con doble clic en **Edge o Chrome**.
+Abrir `app/index.html` con doble clic en **Edge o Chrome**, o **instalarla como app** en tableta,
+celular o PC (ver abajo).
+
+## App instalable (tableta, celular, PC)
+
+La carpeta `app/` se publica en **GitHub Pages** (HTTPS) con el flujo `.github/workflows/publicar.yml`
+cada vez que se sube a `main`. Desde esa dirección:
+
+- **Android (Samsung Tab, celular) y PC**: abrir en Chrome o Edge → botón **Instalar** en la barra de
+  abajo (o menú ⋮ → *Instalar app* / *Agregar a pantalla de inicio*).
+- **iPhone / iPad**: abrir en Safari → Compartir → *Agregar a inicio*.
+
+Una vez instalada abre como app propia y **funciona sin internet** (`sw.js` guarda todos los archivos).
+El historial vive en cada equipo (IndexedDB); para pasarlo entre equipos se usan los archivos `.cubicaje`.
+
+**Primera vez (dueño del repositorio):** Settings → Pages → *Source*: **GitHub Actions**.
+
+### Cómo seguir mejorando sin afectar lo que está en uso
+
+1. Trabajar en la rama **`desarrollo`** y probar en local: `node herramientas/servidor.js app 8080`
+   y abrir `http://localhost:8080` en el PC, o la dirección `http://IP-del-PC:8080` que imprime, desde
+   la tableta en la misma Wi-Fi. (Por IP no se puede instalar: Chrome exige HTTPS. Sirve para probar.)
+2. Al terminar una versión, **subir la versión en dos sitios a la vez**: `VERSION` en `app/sw.js` y
+   los `?v=` de `app/index.html` (el flujo de publicación se niega si no coinciden).
+3. Pasar `desarrollo` a `main` (pull request). GitHub Pages publica sola en un minuto.
+4. Las tabletas con la app instalada muestran **"Hay una versión nueva · Actualizar"** la próxima vez
+   que la abran con internet. Si hay una cubicación sin guardar, la app pregunta antes de actualizar.
 
 ## Qué hace
 
@@ -38,10 +64,15 @@ app/
   visor3d.js      visor 3D WebGL
   graficos.js     planta, cortes, volumen muerto y mapa de estado (canvas 2D)
   estilos.css
+  pwa.js          app instalable: registra sw.js, botón Instalar y aviso de versión nueva
+  sw.js           service worker (uso sin internet); VERSION = versión publicada
+  manifest.webmanifest, iconos/   nombre, colores e íconos de la app instalada
   config.ejemplo.js   → copiar como config.local.js para fijar organización y tolerancias por defecto
   LEEME.md        guía de uso
 pruebas/
   probar_motor.js prueba del motor con escaneos reales (Node)
+herramientas/
+  servidor.js     servidor local para probar en el PC y en la tableta por Wi-Fi (Node, sin dependencias)
 ```
 
 No tiene dependencias: es HTML + JavaScript puro. `app/logo.png` y `app/config.local.js` son locales

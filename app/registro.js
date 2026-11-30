@@ -248,24 +248,91 @@
     const fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable();
     await w.write(blob); await w.close();
   }
-  async function backupToFolder(h, rec, csvText) {
+  // ------------------------------------------------------------------ ZIP sin compresión (respaldos)
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(u8, c = 0xFFFFFFFF) { for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return c; }
+  /** entries: [{ name: 'carpeta/archivo', blob }] → Blob ZIP (método 0: los escaneos y PNG ya vienen comprimidos) */
+  async function makeZip(entries) {
+    const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+    const now = new Date(), dt = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)),
+      dd = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate());
+    for (const e of entries) {
+      const name = enc.encode(e.name), size = e.blob.size;
+      let c = 0xFFFFFFFF; const CH = 8 << 20;
+      for (let p = 0; p < size; p += CH) c = crc32(new Uint8Array(await e.blob.slice(p, p + CH).arrayBuffer()), c);
+      c = (c ^ 0xFFFFFFFF) >>> 0;
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, dt, true); lh.setUint16(12, dd, true); lh.setUint32(14, c, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
+      lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, dt, true); ch.setUint16(14, dd, true); ch.setUint32(16, c, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true);
+      ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+      parts.push(lh.buffer, name, e.blob); central.push(ch.buffer, name);
+      off += 30 + name.length + size;
+    }
+    const cdSize = central.reduce((s, x) => s + (x.byteLength ?? x.length), 0), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+    return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+  }
+
+  // ------------------------------------------------------------------ carpeta por placa
+  // <respaldo>/<PLACA>/PLACA_fecha_id.cubicaje · PLACA_fecha_id_informe.html · PLACA_fecha_id_escaneo_LIDAR[_volcoN].zip
+  const placaDir = rec => String(rec.form.placa || rec.scan.name || 'SIN_PLACA').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'SIN_PLACA';
+  const baseName = rec => fileName(rec).replace(/\.cubicaje$/, '');
+  /** Archivos del respaldo de una cubicación: [{ name, blob }] (informe y escaneos opcionales) */
+  async function backupEntries(rec, extras) {
+    const b = baseName(rec), out = [{ name: b + '.cubicaje', blob: await toFileBlob(rec) }];
+    if (extras && extras.informe) out.push({ name: b + '_informe.html', blob: extras.informe });
+    for (const s of (extras && extras.escaneos) || []) out.push({ name: b + '_escaneo_LIDAR' + (s.suf || '') + '.zip', blob: s.blob });
+    return out;
+  }
+  async function backupToFolder(h, rec, csvText, extras) {
     if (rec) {
-      const sub = await h.getDirectoryHandle('registros', { create: true });
-      // si el registro ya existía con otro nombre (cambió la placa o la fecha), quitar el anterior
-      for await (const [name] of sub.entries()) if (name.includes(rec.id.slice(0, 8)) && name !== fileName(rec)) { try { await sub.removeEntry(name); } catch (e) { } }
-      await writeFile(sub, fileName(rec), await toFileBlob(rec));
+      const id8 = rec.id.slice(0, 8), dir = await h.getDirectoryHandle(placaDir(rec), { create: true });
+      const nuevos = await backupEntries(rec, extras), escribe = new Set(nuevos.map(e => e.name));
+      const tipo = n => n.endsWith('.cubicaje') ? 'c' : n.includes('_informe') ? 'i' : n.replace(/^.*(_escaneo_LIDAR.*)$/, '$1');
+      // archivos anteriores de esta cubicación (otra placa/fecha, o la carpeta "registros" de versiones viejas)
+      for await (const [dn, d] of h.entries()) {
+        if (d.kind !== 'directory') continue;
+        for await (const [name, fh] of d.entries()) {
+          if (fh.kind !== 'file' || !name.includes('_' + id8) || (dn === dir.name && escribe.has(name))) continue;
+          const t = tipo(name), reemplazo = nuevos.find(e => tipo(e.name) === t);
+          if (!reemplazo) {
+            // p. ej. el escaneo, que no se vuelve a tener al reabrir un registro: se conserva y se mueve/renombra
+            // si cambió la placa o la fecha (se copia a memoria antes de borrar el original)
+            const nn = baseName(rec) + (t === 'c' ? '.cubicaje' : t === 'i' ? '_informe.html' : t);
+            if (dn === dir.name && name === nn) continue;
+            nuevos.push({ name: nn, blob: new Blob([await (await fh.getFile()).arrayBuffer()]) });
+          }
+          try { await d.removeEntry(name); } catch (e) { }
+        }
+      }
+      for (const e of nuevos) await writeFile(dir, e.name, e.blob);
     }
     if (csvText != null) await writeFile(h, 'historial_cubicaciones.csv', new Blob(['﻿' + csvText], { type: 'text/csv' }));
   }
+  /** Al borrar del historial solo se quita el .cubicaje: el informe y el escaneo quedan como soporte */
   async function removeFromFolder(h, id) {
-    const sub = await h.getDirectoryHandle('registros', { create: true });
-    for await (const [name] of sub.entries()) if (name.includes(id.slice(0, 8))) { try { await sub.removeEntry(name); } catch (e) { } }
+    for await (const [, d] of h.entries()) {
+      if (d.kind !== 'directory') continue;
+      for await (const [name] of d.entries()) if (name.includes(id.slice(0, 8)) && name.endsWith('.cubicaje')) { try { await d.removeEntry(name); } catch (e) { } }
+    }
   }
   async function readFolderFiles(h) {
-    const out = []; let sub;
-    try { sub = await h.getDirectoryHandle('registros'); } catch (e) { return out; }
-    for await (const [name, fh] of sub.entries()) if (name.endsWith('.cubicaje')) out.push(await fh.getFile());
+    const out = [];
+    for await (const [, d] of h.entries()) {
+      if (d.kind !== 'directory') continue;
+      for await (const [name, fh] of d.entries()) if (fh.kind === 'file' && name.endsWith('.cubicaje')) out.push(await fh.getFile());
+    }
     return out;
+  }
+  /** Respaldo para tableta/celular (sin acceso a carpetas): un ZIP con la carpeta de la placa */
+  async function backupZip(rec, extras) {
+    const p = placaDir(rec), es = await backupEntries(rec, extras);
+    return { name: baseName(rec) + '_respaldo.zip', blob: await makeZip(es.map(e => ({ name: p + '/' + e.name, blob: e.blob }))) };
   }
   /** Importa archivos .cubicaje; devuelve { nuevos, actualizados, errores } */
   async function importFiles(files) {
@@ -283,5 +350,6 @@
   }
 
   global.Registro = { build, build0: form => head('volqueta', form), buildUnit, buildDual, units, aggregate, hydrate, save, list, get, remove, toFileBlob, fromFileBlob, fileName, download,
-    folderSupported, chooseFolder, getFolder, folderReady, backupToFolder, removeFromFolder, readFolderFiles, importFiles, setting };
+    folderSupported, chooseFolder, getFolder, folderReady, backupToFolder, removeFromFolder, readFolderFiles, importFiles, setting,
+    makeZip, backupZip, backupEntries, placaDir, baseName };
 })(window);
