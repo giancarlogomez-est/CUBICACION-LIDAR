@@ -1443,6 +1443,8 @@
     if (r.error) alert('OneDrive: ' + r.error); else if (r.falta) nubeLogin();
   });
   $('cMsUri').textContent = Nube.redirectUri();
+  $('btnLoginMs').addEventListener('click', () => { $('loginModal').classList.add('hidden'); nubeLogin(); });
+  $('btnLoginLuego').addEventListener('click', () => { sessionStorage.setItem('nube-luego', '1'); $('loginModal').classList.add('hidden'); });
 
   // ================================================================== inicio
   $('fFecha').value = today();
@@ -1453,7 +1455,14 @@
     const v = await Nube.volverDeLogin();
     if (v === true) { setStatus('✓ Sesión de Microsoft iniciada: las cubicaciones se subirán a OneDrive.', 'ok'); renderNube(); }
     else if (v) setStatus('OneDrive: ' + v, 'err');
-    if (Nube.configurado()) Nube.procesar();
+    if (Nube.configurado()) {
+      Nube.procesar();
+      // al abrir: pedir el inicio de sesión con el correo institucional (se puede dejar para después, p. ej. sin señal)
+      if (!await Nube.conectado() && !sessionStorage.getItem('nube-luego')) {
+        $('loginRuta').textContent = S.cfg.msLink ? '008 CUBICACIÓN DE VOLQUETAS' : String(S.cfg.rutaRespaldo || '').replace(/^OneDrive[^\\/]*[\\/]/, '');
+        $('loginModal').classList.remove('hidden');
+      }
+    }
     // aviso inicial si hay registros sin carpeta de respaldo
     const n = (await safeList()).length, h = await Registro.getFolder().catch(() => null);
     if (n && !h && Registro.folderSupported() && !Nube.configurado()) setStatus(`Hay ${n} cubicación(es) guardadas solo en este navegador. Configura una carpeta de respaldo en "Historial y control".`, 'err');
