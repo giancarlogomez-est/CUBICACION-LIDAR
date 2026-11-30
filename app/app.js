@@ -56,9 +56,9 @@
   function applyCfg() {
     const c = S.cfg;
     $('orgName').textContent = c.org || '';
-    const logo = $('logoImg'); logo.style.display = ''; logo.src = c.logo || 'logo.png';
+    const logo = $('logoImg'); logo.style.display = ''; logo.src = c.logo || 'logo-ccsn.png';
     $('cOrg').value = c.org || ''; $('cProyecto').value = c.proyecto || ''; $('cVig').value = c.vigMeses; $('cVigAviso').value = c.vigAviso;
-    $('cTolFlex').value = c.tolFlex; $('cTolPrev').value = c.tolPrev; $('cLogoPrev').src = c.logo || 'logo.png';
+    $('cTolFlex').value = c.tolFlex; $('cTolPrev').value = c.tolPrev; $('cLogoPrev').src = c.logo || 'logo-ccsn.png';
     for (const [k, id] of Object.entries(FMT_IDS)) $(id).value = c[k] || '';
   }
   S.cfg = Object.assign({}, CFG_DEF);
@@ -75,7 +75,7 @@
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     S.cfg.logo = await shrinkImage(f, 400, 'image/png'); $('cLogoPrev').src = S.cfg.logo; $('confState').textContent = 'Pulsa "Guardar configuración" para aplicar el logo'; $('confState').className = 'savestate';
   });
-  $('cLogoDel').addEventListener('click', () => { S.cfg.logo = null; $('cLogoPrev').src = 'logo.png'; });
+  $('cLogoDel').addEventListener('click', () => { S.cfg.logo = null; $('cLogoPrev').src = 'logo-ccsn.png'; });
 
   /** Vigencia de una cubicación según su fecha */
   function vigOf(fecha) {
@@ -1186,7 +1186,7 @@
   async function logoData() {
     if (S.cfg.logo) return S.cfg.logo;
     try {
-      const r = await fetch('logo.png'); if (!r.ok) return null;
+      const r = await fetch('logo-ccsn.png'); if (!r.ok) return null;
       const b = await r.blob(); return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); });
     } catch (e) { return null; }
   }
@@ -1209,7 +1209,7 @@
     const parts = us.map((u, i) => unitReport(i, f));
     drawTrain(); const imgTrain = tm ? $('cvTrain').toDataURL('image/png') : '';
     selectUnit(keep); cuts.open = wasOpen;
-    const F = us[0].fill, cfg = S.cfg, logo = await logoData() || 'logo.png', fotos = rec.photos || [];
+    const F = us[0].fill, cfg = S.cfg, logo = await logoData() || 'logo-ccsn.png', fotos = rec.photos || [];
     $('report').innerHTML = formatoOficial(f, firmas, logo, tm) + `
       <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>Reporte de cubicación · ${esc(claseName(f, S.tipo))} · LiDAR</h1>
         <div>${esc([cfg.org, cfg.proyecto].filter(Boolean).join(' · '))}</div></div><div class="rp-date">Fecha: ${fmtDate(f.fecha)}${v.state !== 'none' ? '<br>Vigente hasta: ' + v.exp.toLocaleDateString('es-CO') : ''}<br>Escaneo: ${esc(us.map(u => u.scan.name).filter((x, i, a) => a.indexOf(x) === i).join(' + '))}<br>${rec.scan.date ? new Date(rec.scan.date).toLocaleString('es-CO') : ''}</div></div>
@@ -1292,7 +1292,8 @@
     const utilTot = partes.every(p => p.util != null) ? partes.reduce((s, p) => s + p.util, 0) : null;
     const fecha = f.fecha ? f.fecha.split('-').reverse().join('/') : '';
     const placa = tm && f.placaRemolque ? `${f.placa} / ${f.placaRemolque}` : f.placa;
-    const firma = k => { const x = firmas[k]; return x && firmaVigente(x) ? `<img src="${x.img}" alt="">` : '<span class="fo-fsp">[Firma en documento impreso]</span>'; };
+    // el formato es de la medición manual: lleva las firmas hechas en la app (no depende del llenado LiDAR)
+    const firma = k => { const x = firmas[k]; return x && x.img ? `<img src="${x.img}" alt="">` : '<span class="fo-fsp">[Firma en documento impreso]</span>'; };
     const obs = f.obs || '';
     return `<div class="fo">
       <table class="fo-head"><tr><td class="fo-logo">${logo ? `<img src="${logo}" alt="" onerror="this.remove()">` : ''}</td>
@@ -1309,7 +1310,7 @@
       <div class="fo-obs"><div class="fo-obst">OBSERVACIONES:</div><div class="fo-lines" style="${HW}">${esc(obs)}</div></div>
       <table class="fo-firmas">
         <tr><th></th><th>Responsable / Medidor ${esc(c.fmtSigla || '')}</th><th>Responsable / Conductor Subcontratista</th></tr>
-        <tr><th>Nombre:</th><td style="${HW}">${esc(f.inspector || '')}</td><td style="${HW}">${esc(f.conductor || '')}${f.cc ? ' · C.C. ' + esc(f.cc) : ''}</td></tr>
+        <tr><th>Nombre:</th><td style="${HW}">${esc((firmas.inspector && firmas.inspector.nombre) || f.inspector || '')}</td><td style="${HW}">${esc((firmas.conductor && firmas.conductor.nombre) || f.conductor || '')}${f.cc ? ' · C.C. ' + esc(f.cc) : ''}</td></tr>
         <tr class="fo-frow"><th>Firma:</th><td>${firma('inspector')}</td><td>${firma('conductor')}</td></tr>
       </table>
     </div>`;
