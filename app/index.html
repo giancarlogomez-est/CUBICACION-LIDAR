@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.5.1">
+<link rel="stylesheet" href="estilos.css?v=2.6.0">
 </head>
 <body>
 <header class="top">
@@ -135,7 +135,17 @@
         <label>Largo (m)<input id="fLargo" type="number" step="0.01" min="0"></label>
         <label>Ancho (m)<input id="fAncho" type="number" step="0.01" min="0"></label>
         <label>Alto (m)<input id="fAlto" type="number" step="0.01" min="0"></label>
-        <label>Volumen manual (m³)<input id="fVolManual" type="number" step="0.01" min="0"></label>
+        <label>Volumen útil (m³)<input id="fVolManual" type="number" step="0.01" min="0"></label>
+      </div>
+      <div class="muerto">
+        <div class="muerto-t">Volumen muerto · cajón del pistón (trapecio)</div>
+        <div class="form form5">
+          <label>Base mayor (m)<input id="fMBM" type="number" step="0.01" min="0"></label>
+          <label>Base menor (m)<input id="fMBm" type="number" step="0.01" min="0"></label>
+          <label>Alto (m)<input id="fMAlto" type="number" step="0.01" min="0"></label>
+          <label>Ancho (m)<input id="fMAncho" type="number" step="0.01" min="0"></label>
+          <label>V. muerto (m³)<input id="fVolMuerto" type="text" readonly tabindex="-1"></label>
+        </div>
       </div>
       <div class="only-tm hidden">
         <h3 class="subh">Medición manual con flexómetro · volco 2 (trasero)</h3>
@@ -143,10 +153,21 @@
           <label>Largo (m)<input id="fLargo2" type="number" step="0.01" min="0"></label>
           <label>Ancho (m)<input id="fAncho2" type="number" step="0.01" min="0"></label>
           <label>Alto (m)<input id="fAlto2" type="number" step="0.01" min="0"></label>
-          <label>Volumen manual (m³)<input id="fVolManual2" type="number" step="0.01" min="0"></label>
+          <label>Volumen útil (m³)<input id="fVolManual2" type="number" step="0.01" min="0"></label>
+        </div>
+        <div class="muerto">
+          <div class="muerto-t">Volumen muerto · cajón del pistón (trapecio) · volco 2</div>
+          <div class="form form5">
+            <label>Base mayor (m)<input id="fMBM2" type="number" step="0.01" min="0"></label>
+            <label>Base menor (m)<input id="fMBm2" type="number" step="0.01" min="0"></label>
+            <label>Alto (m)<input id="fMAlto2" type="number" step="0.01" min="0"></label>
+            <label>Ancho (m)<input id="fMAncho2" type="number" step="0.01" min="0"></label>
+            <label>V. muerto (m³)<input id="fVolMuerto2" type="text" readonly tabindex="-1"></label>
+          </div>
         </div>
       </div>
-      <p class="note">El volumen manual se calcula como largo × ancho × alto; puedes escribir otro valor si la medición se hizo distinto.</p>
+      <p class="note">Volumen útil = largo × ancho × alto − volumen muerto. Volumen muerto = (base mayor + base menor) ÷ 2 × alto × ancho.
+        Puedes escribir otro volumen útil si la medición se hizo distinto.</p>
       <h3 class="subh">Material y peso estimado (opcional)</h3>
       <div class="form form3">
         <label>Material que transporta
@@ -157,7 +178,8 @@
       </div>
       <h3 class="subh">Fotos del vehículo</h3>
       <div class="photoRow">
-        <label class="btn">Anexar fotos…<input id="fFoto" type="file" accept="image/*" multiple hidden></label>
+        <label class="btn primary">📷 Tomar foto<input id="fCam" type="file" accept="image/*" capture="environment" hidden></label>
+        <label class="btn">Desde la galería…<input id="fFoto" type="file" accept="image/*" multiple hidden></label>
         <div id="fotos" class="fotos"></div>
       </div>
       <label class="obs">Observaciones<textarea id="fObs" rows="2"></textarea></label>
@@ -337,10 +359,14 @@
       <button id="btnFolder" class="primary">Configurar carpeta de respaldo…</button>
       <button id="btnBackupAll">Respaldar todo ahora</button>
       <button id="btnImportFolder">Importar desde la carpeta</button>
-      <button id="btnImport">Importar archivos .cubicaje…</button>
-      <input id="fImport" type="file" accept=".cubicaje" multiple hidden>
+      <button id="btnImport">Importar .cubicaje o respaldos de tableta…</button>
+      <input id="fImport" type="file" accept=".cubicaje,.zip" multiple hidden>
     </div>
-    <p class="note">Cada cubicación se guarda como un archivo <code>PLACA_fecha_id.cubicaje</code> (con su modelo 3D, datos, fotos y estado).
+    <p class="note">En la carpeta de respaldo se crea <b>una carpeta por placa</b>. Dentro queda, por cada cubicación, el <b>informe</b>
+      (<code>PLACA_fecha_informe.html</code>: ábrelo y pulsa "Imprimir / Guardar PDF"), el <b>ZIP del escaneo LiDAR</b> y el archivo
+      <code>.cubicaje</code> (modelo 3D, datos, fotos y estado) para volver a abrirla en la app.
+      En tableta o celular el navegador no puede escribir en carpetas: al guardar se descarga un ZIP de respaldo
+      (<code>PLACA_fecha_respaldo.zip</code>); en el PC, "Importar .cubicaje o respaldos de tableta…" lo pasa al historial y a la carpeta de la placa.
       Para pasar el historial a otro computador: abre el aplicativo allí, configura la misma carpeta y pulsa "Importar desde la carpeta".
       Los registros hechos con la versión anterior del aplicativo (solo volquetas) se abren e importan sin cambios.</p>
   </section>
@@ -357,6 +383,14 @@
       <label>Aviso de "por vencer" (días antes)<input id="cVigAviso" type="number" min="0" step="1"></label>
       <label>Tolerancia LiDAR vs. flexómetro (%)<input id="cTolFlex" type="number" min="0" step="0.5"></label>
       <label>Tolerancia vs. cubicación anterior de la misma placa (%)<input id="cTolPrev" type="number" min="0" step="0.5"></label>
+    </div>
+    <h3 class="subh">Formato oficial (primera hoja del reporte)</h3>
+    <div class="form">
+      <label class="span2">Título del formato<input id="cFmtTitulo" type="text"></label>
+      <label>Código del formato<input id="cFmtCodigo" type="text"></label>
+      <label>Revisión<input id="cFmtRev" type="text"></label>
+      <label>Fecha del formato<input id="cFmtFecha" type="text"></label>
+      <label>Sigla de la empresa (Responsable / Medidor …)<input id="cFmtSigla" type="text"></label>
     </div>
     <h3 class="subh">Logo</h3>
     <div class="photoRow">
@@ -395,12 +429,12 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.5.1"></script>
-<script src="estado.js?v=2.5.1"></script>
-<script src="registro.js?v=2.5.1"></script>
-<script src="visor3d.js?v=2.5.1"></script>
-<script src="graficos.js?v=2.5.1"></script>
-<script src="app.js?v=2.5.1"></script>
-<script src="pwa.js?v=2.5.1"></script>
+<script src="cubicaje.js?v=2.6.0"></script>
+<script src="estado.js?v=2.6.0"></script>
+<script src="registro.js?v=2.6.0"></script>
+<script src="visor3d.js?v=2.6.0"></script>
+<script src="graficos.js?v=2.6.0"></script>
+<script src="app.js?v=2.6.0"></script>
+<script src="pwa.js?v=2.6.0"></script>
 </body>
 </html>

@@ -16,6 +16,10 @@ Aplicativo local (sin instalación ni internet). Abrir `index.html` con doble cl
 2. **Datos de la cubicación**: placa (en tractomula: cabezote y tráiler), fecha, empresa, conductor, C.C.,
    cubicado por, medidas con flexómetro (una fila por volco), material y densidad (opcional, para el peso),
    fotos (hasta 6) y observaciones.
+   - **Medición manual**: largo, ancho y alto del volco y el **volumen muerto** del cajón del pistón como
+     trapecio (base mayor, base menor, alto y ancho). La app calcula
+     V muerto = (B + b) ÷ 2 × h × a y **volumen útil = L × A × H − V muerto** (se puede escribir otro valor).
+   - **Fotos**: *Tomar foto* abre la cámara de la tableta o el celular; *Desde la galería* elige fotos ya tomadas.
    - Si la placa ya fue cubicada, o si ese mismo escaneo ya está guardado, la app lo avisa.
 3. **Resultado**: capacidad a ras (sin colmo y sin volumen muerto), comparación con el flexómetro,
    desglose caja rectangular vs. volumen real y modelo 3D.
@@ -37,6 +41,17 @@ Aplicativo local (sin instalación ni internet). Abrir `index.html` con doble cl
 6. **Guardar cubicación** → queda en **Historial y control**. **Imprimir reporte / PDF** genera el reporte
    con logo, datos, 3D, cortes, aforo, fotos, estado y las firmas sobre su línea (en tractomula, una
    sección por volco).
+   - **La primera hoja es el formato oficial de medición manual** (*Cubicaje volquetas*, código y revisión
+     en Configuración), lleno con empresa, fecha, conductor, placa, volumen útil, observaciones, nombres y
+     firmas, y con los esquemas del volco y del cajón del pistón dibujados como a mano sobre la cuadrícula.
+     El reporte LiDAR va después, como anexo.
+   - **Carpeta de respaldo** (PC con Edge o Chrome): configurarla una vez en *Historial y control* (por ejemplo
+     `OneDrive - OHLAGROUP\002 ACCESOS NORTE\008 CUBICACIÓN DE VOLQUETAS`). Al guardar se crea
+     **una carpeta por placa** con el **informe** (`…_informe.html`, se abre y se imprime o guarda en PDF),
+     el **ZIP del escaneo LiDAR** y el `.cubicaje`.
+   - **En tableta o celular** el navegador no puede escribir en carpetas: al guardar se descarga
+     `PLACA_fecha_id_respaldo.zip`. En el PC, *Importar .cubicaje o respaldos de tableta…* lo pasa al
+     historial y a la carpeta de la placa.
 
 ## Si no deja cargar la carpeta del escaneo
 Si aparece "El navegador no pudo leer los archivos del escaneo" (o *A requested file or directory could not

@@ -73,6 +73,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(47,154,65,.3
 /* ---------- formulario */
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
 .form4 { grid-template-columns: repeat(4, 1fr); }
+.form5 { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 640px) { .form4, .form5 { grid-template-columns: 1fr 1fr; } }
+.muerto { margin-top: 8px; background: #fbf5ec; border: 1px solid #ead7b8; border-radius: 8px; padding: 6px 10px 10px; }
+.muerto-t { font-size: 12px; font-weight: 700; color: #7a5520; margin-bottom: 4px; }
+.muerto input[readonly] { background: #f3efe6; font-weight: 700; }
 .form label, .obs { display: grid; gap: 3px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .form .span2 { grid-column: span 2; }
 .form input, .form select { width: 100%; min-width: 0; }
@@ -208,6 +213,34 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .rp-sigsp { height: 70px; }
   .rp-sigl { border-top: 1px solid #000; padding-top: 4px; }
   .rp-sig small { display: block; font-size: 9px; color: #555; margin-top: 2px; }
+  /* formato oficial de medición manual (primera hoja) */
+  .fo { break-after: page; font: 11px Arial, Helvetica, sans-serif; color: #000; }
+  .fo table { width: 100%; border-collapse: collapse; }
+  .fo-head td { border: 1px solid #000; padding: 4px 8px; height: 19mm; }
+  .fo-logo { width: 24%; text-align: center; } .fo-logo img { max-height: 16mm; max-width: 100%; }
+  .fo-tit { text-align: center; font-size: 13px; letter-spacing: .02em; }
+  .fo-cod { width: 30%; text-align: center; font-size: 10.5px; line-height: 1.5; }
+  .fo-datos { display: grid; grid-template-columns: 1.55fr 1fr; gap: 0 18px; border: 1px solid #000; border-top: 0; padding: 4px 8px 6px; }
+  .fo-datos > div { display: flex; align-items: flex-end; gap: 8px; min-height: 8mm; font-size: 10px; }
+  .fo-datos span { white-space: nowrap; padding-bottom: 2px; }
+  .fo-datos b { flex: 1; border-bottom: 1px solid #000; font-weight: 400; font-size: 14px; color: #1d2f6f; padding: 0 4px; min-height: 18px; }
+  .fo-grid { border: 1px solid #000; border-top: 0; padding: 3mm; }
+  .fo-grid svg { display: block; width: 100%; height: auto; border: 1px solid #7d878c; }
+  .fo-vol { display: flex; align-items: flex-end; gap: 10px; padding: 6px 8px 4px; font-size: 10.5px; }
+  .fo-vol b { width: 46%; border-bottom: 1px solid #000; font-weight: 400; font-size: 17px; color: #1d2f6f; padding: 0 6px; min-height: 22px; }
+  .fo-obs { border: 1px solid #000; margin-top: 4px; padding: 4px 8px 2px; }
+  .fo-obst { font-size: 10.5px; }
+  .fo-lines { min-height: 24mm; font-size: 14px; color: #1d2f6f; line-height: 6mm;
+    background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(6mm - 1px), #000 calc(6mm - 1px), #000 6mm); }
+  .fo-firmas { margin-top: 5mm; }
+  .fo-firmas th, .fo-firmas td { border: 1px solid #000; padding: 3px 6px; font-size: 10.5px; }
+  .fo-firmas tr:first-child th:first-child { border: 0; }
+  .fo-firmas th { font-weight: 700; text-align: center; }
+  .fo-firmas tr > th:first-child { width: 17%; text-align: center; }
+  .fo-firmas td { text-align: center; font-size: 14px; color: #1d2f6f; height: 8mm; }
+  .fo-frow td { height: 20mm; }
+  .fo-frow img { max-height: 18mm; max-width: 95%; }
+  .fo-fsp { font: 9px Arial, sans-serif; color: #777; }
 }
 
 /* ====================================================================== v2: tractomula, aforo, peso, vigencia */

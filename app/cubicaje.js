@@ -166,12 +166,12 @@
 
   /** Carga desde una lista de File: carpeta (webkitdirectory / selector), archivos sueltos o un ZIP */
   async function loadFromFiles(fileList) {
-    let files = Array.from(fileList);
+    let files = Array.from(fileList), zip = null;
     const isZip = f => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed';
     if (!files.some(f => f.name.toLowerCase() === 'capture.json') && files.some(isZip)) {
       const zips = files.filter(isZip);
       if (zips.length > 1) throw new Error('Elegiste ' + zips.length + ' ZIP. Carga un escaneo a la vez.');
-      files = await filesFromZip(zips[0]);
+      zip = zips[0]; files = await filesFromZip(zip);
     }
     const rel = f => f.webkitRelativePath || '';
     const byName = name => files.find(f => f.name.toLowerCase() === name.toLowerCase() &&
@@ -185,7 +185,8 @@
     const cloudF = byName(cloudName);
     if (!cloudF) throw new Error('Falta ' + cloudName + ' (la nube de puntos). Elígelo junto con capture.json, o usa el ZIP del escaneo.');
     const iconF = byName(capture.icon_file_path || 'icon.png');
-    return { capture, cloud: readCloudLog(await cloudF.arrayBuffer()), iconBlob: iconF || null };
+    // src: archivos originales del escaneo (para guardar el ZIP del LiDAR en la carpeta de respaldo)
+    return { capture, cloud: readCloudLog(await cloudF.arrayBuffer()), iconBlob: iconF || null, src: { zip, files: [capF, cloudF, iconF].filter(Boolean) } };
   }
 
   /** Carga desde URL (servidor local) */
@@ -817,5 +818,5 @@
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function norm(a) { return Math.hypot(a[0], a[1], a[2]); }
 
-  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, DEFAULTS };
+  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, zipIndex, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, DEFAULTS };
 })(window);
