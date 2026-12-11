@@ -40,6 +40,24 @@ const scans = dirs.map(d => {
   return { capture, cloud, r };
 });
 
+// Tope personalizado (realces irregulares): línea quebrada distancia → altura sobre el piso
+{
+  const { cloud, r } = scans[0], len = r.geom.lMax - r.geom.lMin, h = r.depthCenter;
+  console.log('\nTope personalizado · ' + scans[0].capture.name);
+  const flat = Cubicaje.analyze(cloud, { planeMode: 'custom', topNodes: [[0, h], [len, h]] });
+  const low = Cubicaje.analyze(cloud, { planeMode: 'custom', topNodes: [[len, h - 0.10], [0, h - 0.10]] });
+  const ramp = Cubicaje.analyze(cloud, { planeMode: 'custom', topNodes: [[0, h - 0.30], [1.0, h], [len, h]] });
+  const none = Cubicaje.analyze(cloud, { planeMode: 'custom', topNodes: [] });
+  console.log(`  borde ${f3(r.volume)} · tope plano a ${f3(h)} m: ${f3(flat.volume)} · 10 cm más bajo: ${f3(low.volume)} · rampa de 30 cm en el primer metro: ${f3(ramp.volume)}`);
+  check('tope plano a la altura del centro ≈ borde automático (±3 %)', Math.abs(flat.volume - r.volume) / r.volume < 0.03, f3(flat.volume));
+  const d = flat.volume - low.volume, exp = flat.area * 0.10;
+  check('bajar el tope 10 cm resta ≈ área × 0,10', Math.abs(d - exp) / exp < 0.08, `${f3(d)} vs ${f3(exp)}`);
+  const dr = flat.volume - ramp.volume, expR = 0.5 * 0.30 * 1.0 * flat.widthMid;
+  check('rampa hacia la compuerta resta ≈ cuña de 30 cm × 1 m (±0,12 m³)', dr > 0 && Math.abs(dr - expR) < 0.12, `${f3(dr)} vs ${f3(expR)}`);
+  check('el llenado parte de 0 y llega a la capacidad', Math.abs(Cubicaje.volumeAtDrop(ramp, 0) - ramp.volume) < 1e-6 && Cubicaje.volumeAtDrop(ramp, ramp.depthCenter) < 0.005 * ramp.volume);
+  check('sin puntos válidos usa el borde de las paredes', none.opts.planeMode === 'rim' && Math.abs(none.volume - r.volume) < 1e-9);
+}
+
 if (scans.length >= 2) {
   console.log('\nTráiler de doble volco sintético (dos volcos en línea, 0,5 m de separación)');
   // cada volco se lleva a su marco local (x = largo, y = altura, z = ancho) y se recorta a su entorno

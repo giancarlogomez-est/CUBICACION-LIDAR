@@ -93,10 +93,26 @@ respaldo sí pueden quedarse en OneDrive.
 - El bloque rojo es el **volumen muerto** (cajón del pistón): no se cuenta ni se llena.
 - Los puntos fuera del volco se eliminan automáticamente.
 
+## Tope máximo de llenado (realces irregulares)
+Por defecto el volco se llena hasta el plano del borde de las paredes laterales. Si el volco tiene
+realces extraños, tramos más altos o más bajos, o una pieza que une la compuerta con el realce
+lateral, define tú el tope en **Resultado → Tope máximo de llenado** (debajo del modelo 3D):
+
+- La gráfica es la vista lateral del volco: en gris la nube, en azul y naranja el borde detectado de
+  cada pared, en morado la altura de la compuerta y del frente, y la línea azul es el tope actual.
+- **Seguir el borde detectado**: crea el tope siguiendo el borde real (el más bajo de los dos lados).
+- **Dibujar a mano**: parte del tope actual. Arrastra los puntos; clic sobre la línea agrega un punto y
+  doble clic lo quita. También puedes escribir distancia y altura en la tabla.
+- **Aplicar y recalcular** vuelve a cubicar con ese tope. **Volver al automático** lo quita.
+- El tope es una línea quebrada a lo largo del volco y recto de lado a lado. En tractomula cada volco
+  tiene el suyo. Queda guardado en el registro, sale en el reporte (con la gráfica y los puntos) y en
+  el CSV (columna `tope_llenado`).
+- Solo se puede cambiar con el escaneo cargado; en un registro abierto del historial se ve pero no se edita.
+
 ## Método de cálculo
 1. Piso (RANSAC), orientación de paredes, frente (extremo más alto) y compuerta.
 2. Plano del borde superior de las paredes laterales → nivel a ras (paralelo al borde, recomendado;
-   u horizontal). Opción de limitar a la altura de la compuerta.
+   u horizontal). Opción de limitar a la altura de la compuerta, o tope personalizado (ver arriba).
 3. Fondo por celdas de 2 cm (capa densa más baja de puntos: ignora reflejos sueltos), descuenta paredes
    abombadas, esquinas redondeadas y el **cajón del pistón** (detectado automáticamente).
 4. Estado: cada superficie se compara con su forma suavizada (plano local, ventana ~40 cm); se marcan

@@ -150,7 +150,7 @@
   function metaOf(rec) {
     const s = rec.summary;
     const us = units(rec).map(u => ({ scan: u.scan.name, volume: u.summary.volume, fillPct: u.fill ? u.fill.pct : 100,
-      finalVolume: u.fill ? u.fill.volume : u.summary.volume, length: u.summary.length, width: u.summary.widthMid, rating: u.condition.rating }));
+      finalVolume: u.fill ? u.fill.volume : u.summary.volume, length: u.summary.length, width: u.summary.widthMid, rating: u.condition.rating, tope: (u.opts && u.opts.planeMode) || 'rim' }));
     return { id: rec.id, createdAt: rec.createdAt, updatedAt: rec.savedAt || new Date().toISOString(), scan: rec.scan, form: rec.form, opts: rec.opts,
       tipo: rec.tipo || 'volqueta', units: us, scanIds: units(rec).map(u => u.scan.id),
       volume: s.volume, fillPct: rec.fill ? rec.fill.pct : 100, finalVolume: rec.fill ? rec.fill.volume : s.volume,

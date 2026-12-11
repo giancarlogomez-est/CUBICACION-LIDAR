@@ -206,7 +206,10 @@
 
   // ---------------------------------------------------------------- análisis
   const DEFAULTS = {
-    planeMode: 'rim',        // 'rim' = paralelo al borde de las paredes laterales; 'level' = horizontal (gravedad)
+    planeMode: 'rim',        // 'rim' = paralelo al borde de las paredes laterales; 'level' = horizontal (gravedad);
+                             // 'custom' = tope definido por el usuario con topNodes (realces irregulares)
+    topNodes: null,          // tope personalizado: [[d, h], …] d = distancia a lo largo desde la compuerta (m, desde geom.lMin),
+                             // h = altura sobre el piso (m). Línea quebrada, recta de lado a lado, constante fuera de los extremos
     limitTailgate: false,    // limitar el llenado a la altura de la compuerta si es más baja
     cell: 0.02,              // tamaño de celda de integración (m)
     deadZone: true,          // excluir el cajón del pistón (volumen muerto)
@@ -362,7 +365,13 @@
 
     // --- 7. Superficie de llenado plano
     let offset = 0, levelY = null;
-    if (opts.planeMode === 'rim') {
+    const nodes = opts.planeMode === 'custom' ? cleanNodes(opts.topNodes) : [];
+    // tope personalizado sin puntos válidos → borde de las paredes
+    const mode = opts.planeMode === 'custom' ? (nodes.length ? 'custom' : 'rim') : (opts.planeMode === 'level' ? 'level' : 'rim');
+    opts.planeMode = mode; opts.topNodes = mode === 'custom' ? nodes : null;
+    if (mode === 'custom') {
+      // nada: el usuario fija la superficie (no aplica el límite de compuerta)
+    } else if (mode === 'rim') {
       if (opts.limitTailgate && tailDrop > 0.01) offset = tailDrop;
     } else {
       // horizontal: nivel del punto más bajo del borde (y la compuerta si aplica)
@@ -370,8 +379,8 @@
       levelY = percentile(ys, 0.03);
       if (opts.limitTailgate && isFinite(tailTop)) levelY = Math.min(levelY, worldY(wcc, lMin, tailTop));
     }
-    const fillAt = opts.planeMode === 'rim'
-      ? (l, w) => rimAt(l, w) - offset
+    const fillAt = mode === 'custom' ? (l, w) => topProfile(nodes, l - lMin)
+      : mode === 'rim' ? (l, w) => rimAt(l, w) - offset
       : (l, w) => (levelY - p0[1] - w * dirW[1] - l * dirL[1]) / nUp[1];
 
     // --- 8. Contorno interior: posición más externa de las caras internas de las paredes
@@ -648,7 +657,10 @@
 
     return {
       volume: vol, breakdown, area, length, widthMid, widthAvg, meanDepth,
-      depthCenter: fillAt(lMid, wcc),
+      // altura de referencia del llenado: en el centro; con tope personalizado, el punto más alto del tope
+      depthCenter: mode === 'custom'
+        ? Math.max(fillAt(lTail, wcc), fillAt(lFront, wcc), ...nodes.filter(n => n[0] > lTail - lMin && n[0] < lFront - lMin).map(n => n[1]))
+        : fillAt(lMid, wcc),
       tailDrop, tailTop, frontTop: topHi,
       rimHeightTail: rimAt(lTail, (wLeft(lTail) + wRight(lTail)) / 2),
       rimHeightFront: rimAt(lFront, (wLeft(lFront) + wRight(lFront)) / 2),
@@ -667,6 +679,22 @@
       frame: { p0, dirW, dirL, nUp },
       fillAt, wLeft, wRight,
     };
+  }
+
+  // ---------------------------------------------------------------- tope personalizado
+  /** Puntos válidos del tope, ordenados por distancia: [[d, h], …] */
+  function cleanNodes(list) {
+    return (Array.isArray(list) ? list : []).map(n => [+n[0], +n[1]])
+      .filter(n => isFinite(n[0]) && isFinite(n[1]) && n[1] > 0.05 && n[1] < 5).sort((a, b) => a[0] - b[0]);
+  }
+  /** Altura del tope a la distancia d (interpolación lineal; constante fuera de los extremos) */
+  function topProfile(nodes, d) {
+    const n = nodes.length;
+    if (d <= nodes[0][0]) return nodes[0][1];
+    if (d >= nodes[n - 1][0]) return nodes[n - 1][1];
+    let k = 1; while (nodes[k][0] < d) k++;
+    const a = nodes[k - 1], b = nodes[k];
+    return a[1] + (d - a[0]) / Math.max(1e-9, b[0] - a[0]) * (b[1] - a[1]);
   }
 
   // ---------------------------------------------------------------- tractomula: dos volcos en un escaneo
@@ -818,5 +846,5 @@
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function norm(a) { return Math.hypot(a[0], a[1], a[2]); }
 
-  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, zipIndex, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, DEFAULTS };
+  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, zipIndex, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, cleanNodes, topProfile, DEFAULTS };
 })(window);

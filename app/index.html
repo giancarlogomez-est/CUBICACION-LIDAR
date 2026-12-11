@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.7.2">
+<link rel="stylesheet" href="estilos.css?v=2.8.0">
 </head>
 <body>
 <header class="top">
@@ -109,6 +109,7 @@
             <select id="optPlane">
               <option value="rim">Paralelo al borde de las paredes (recomendado)</option>
               <option value="level">Horizontal (nivel de agua)</option>
+              <option value="custom">Tope personalizado (se dibuja en el resultado)</option>
             </select>
           </label>
           <label class="chk"><input type="checkbox" id="optDead" checked> Descontar cajón del pistón (volumen muerto)</label>
@@ -263,7 +264,28 @@
           <div class="v3dead hidden" id="v3dead">Volumen muerto<br><small>cajón del pistón</small></div>
           <div class="v3help">Arrastrar: girar · Clic der./Shift+arrastrar: mover · Rueda o pellizco: zoom</div>
         </div>
-        <details class="cuts" open>
+        <details class="cuts" id="topeBox" open>
+          <summary>Tope máximo de llenado (realces irregulares)</summary>
+          <div class="topebar">
+            <span class="topemode" id="topeMode"></span>
+            <button class="small" id="btnTopeRim" title="Crea el tope siguiendo el borde superior detectado de las paredes (el más bajo de los dos lados)">Seguir el borde detectado</button>
+            <button class="small" id="btnTopeEdit" title="Parte del tope actual y permite mover o agregar puntos">Dibujar a mano</button>
+            <button class="small" id="btnTopeAuto" title="Quita el tope personalizado y vuelve al plano del borde de las paredes">Volver al automático</button>
+          </div>
+          <figure>
+            <figcaption id="topeHelp"></figcaption>
+            <canvas id="cvTope" height="270"></canvas>
+          </figure>
+          <div class="topefoot">
+            <table class="topetbl" id="topeTbl"></table>
+            <div class="topeact">
+              <span id="topeEst"></span>
+              <button class="small hidden" id="btnTopeCancel">Descartar cambios</button>
+              <button class="primary hidden" id="btnTopeApply">Aplicar y recalcular</button>
+            </div>
+          </div>
+        </details>
+        <details class="cuts" id="cutsBox" open>
           <summary>Planta y cortes</summary>
           <figure>
             <figcaption>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo). Gris = sin datos (interpolado) · rayado oscuro = volumen muerto.</figcaption>
@@ -452,13 +474,14 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.7.2"></script>
-<script src="estado.js?v=2.7.2"></script>
-<script src="registro.js?v=2.7.2"></script>
-<script src="visor3d.js?v=2.7.2"></script>
-<script src="graficos.js?v=2.7.2"></script>
-<script src="nube.js?v=2.7.2"></script>
-<script src="app.js?v=2.7.2"></script>
-<script src="pwa.js?v=2.7.2"></script>
+<script src="cubicaje.js?v=2.8.0"></script>
+<script src="estado.js?v=2.8.0"></script>
+<script src="registro.js?v=2.8.0"></script>
+<script src="visor3d.js?v=2.8.0"></script>
+<script src="graficos.js?v=2.8.0"></script>
+<script src="tope.js?v=2.8.0"></script>
+<script src="nube.js?v=2.8.0"></script>
+<script src="app.js?v=2.8.0"></script>
+<script src="pwa.js?v=2.8.0"></script>
 </body>
 </html>

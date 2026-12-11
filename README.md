@@ -40,6 +40,7 @@ El historial vive en cada equipo (IndexedDB); para pasarlo entre equipos se usan
 | **Volqueta sencilla** | Un volco, un escaneo. |
 | **Tractomula · doble volco** | Tráiler con dos volcos: se cubica cada uno y se suma. Acepta **un escaneo por volco** (recomendado) o **un solo escaneo con los dos volcos**, que la app separa automáticamente. |
 | Capacidad a ras | Piso (RANSAC), paredes, borde superior, compuerta y frente; integración por celdas de 1–4 cm. Sin colmo. |
+| Tope de llenado | Automático (borde de las paredes), horizontal, o **personalizado**: una línea quebrada dibujada sobre la vista lateral para volcos con realces irregulares. |
 | Volumen muerto | Detecta el cajón del pistón/gato hidráulico, ajusta su forma (cuña) y lo descuenta según el nivel de llenado. |
 | Cubicación final | Capacidad a ras × % de llenado asignado (barra, % o m³). En tractomula, por volco o el mismo % para los dos. |
 | Tabla de aforo | Distancia libre del borde al material → volumen neto (cada 5, 10 o 20 cm). En pantalla, en el reporte y en CSV. |
@@ -63,6 +64,7 @@ app/
   registro.js     registros (IndexedDB), archivos .cubicaje y carpeta de respaldo
   visor3d.js      visor 3D WebGL
   graficos.js     planta, cortes, volumen muerto y mapa de estado (canvas 2D)
+  tope.js         editor del tope máximo de llenado (vista lateral)
   estilos.css
   pwa.js          app instalable: registra sw.js, botón Instalar y aviso de versión nueva
   sw.js           service worker (uso sin internet); VERSION = versión publicada

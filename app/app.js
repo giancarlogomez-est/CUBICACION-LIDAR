@@ -33,17 +33,28 @@
      rec    = registro hidratado que se está viendo (nuevo o abierto desde historial)
      ui     = volco que se está viendo (0 = delantero / único, 1 = trasero)
      slots  = escaneos cargados en esta sesión (permiten recalcular): [{ cloud, capture, label }]
+     tops   = tope de llenado personalizado de cada volco: [[d, h], …] o null (borde automático)
      saved  = el registro actual está guardado sin cambios pendientes */
-  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], saved: false, photos: [], firmas: { conductor: null, inspector: null }, curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
+  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], tops: [null, null], saved: false, photos: [], firmas: { conductor: null, inspector: null }, curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
   const isTM = () => S.tipo === 'tractomula';
   const cur = () => { if (!S.rec) return null; const us = U(S.rec); return us[Math.min(S.ui, us.length - 1)]; };
   const total = () => isTM() ? S.rec.fill : cur().fill;      // llenado del vehículo completo
   const need = () => isTM() ? 2 : 1;
 
   function setStatus(msg, kind) { const s = $('status'); s.textContent = msg; s.className = kind || ''; }
-  function opts() {
-    return { planeMode: $('optPlane').value, limitTailgate: $('optTail').checked, deadZone: $('optDead').checked, cell: parseFloat($('optCell').value) };
+  /** Criterio de cálculo del volco i. El tope personalizado es propio de cada volco; sin él se usa el borde. */
+  function opts(i) {
+    const o = { planeMode: $('optPlane').value, limitTailgate: $('optTail').checked, deadZone: $('optDead').checked, cell: parseFloat($('optCell').value) };
+    if (o.planeMode === 'custom') { if (S.tops[i]) o.topNodes = S.tops[i]; else o.planeMode = 'rim'; }
+    return o;
   }
+  const resetTops = slot => {
+    if (slot == null) S.tops = [null, null]; else S.tops[slot] = null;
+    if ($('optPlane').value === 'custom' && !S.tops.some(Boolean)) $('optPlane').value = 'rim';
+  };
+  /** Texto del criterio de tope de un volco */
+  const criterio = o => o.planeMode === 'custom' ? `Tope personalizado (${(o.topNodes || []).length} puntos)`
+    : (o.planeMode === 'level' ? 'Horizontal' : 'Paralelo al borde') + (o.limitTailgate ? ' · limitado a compuerta' : '');
 
   // ================================================================== configuración
   const CFG_DEF = Object.assign({ org: '', proyecto: '', vigMeses: 12, vigAviso: 30, tolFlex: 3, tolPrev: 2, logo: null,
@@ -120,7 +131,7 @@
     setTipo(CLASES[S.clase][1]);
   }
   function clearSession() {
-    S.rec = null; S.slots = [null, null]; S.ui = 0; S.saved = false; S.prev = null;
+    S.rec = null; S.slots = [null, null]; S.ui = 0; S.saved = false; S.prev = null; resetTops();
     $('resultCard').classList.add('hidden'); $('condCard').classList.add('hidden');
     $('btnRecalc').disabled = true; $('dupWarn').innerHTML = ''; setStatus('');
     setPhotos([]); setFirmas({}); updateDropStates();
@@ -247,6 +258,7 @@
     try { data = await loader(); } catch (e) { console.error(e); setStatus(readError(e), 'err'); return; }
     const first = !isTM() || $('optDual').value === 'one' || !S.slots.some(Boolean);
     S.rec = null; S.ui = 0; S.splitPending = false;
+    resetTops(isTM() && $('optDual').value !== 'one' ? slot : null);     // el tope personalizado es de cada escaneo
     if (!isTM()) S.slots = [{ cloud: data.cloud, capture: data.capture, label, src: data.src }, null];
     else if ($('optDual').value === 'one') {
       setStatus('Separando los dos volcos…', 'busy'); await tick();
@@ -280,7 +292,7 @@
       let results = [];
       for (let i = 0; i < slots.length; i++) {
         setStatus(`Calculando ${isTM() ? UNAME[i].toLowerCase() + ' · ' : ''}${slots[i].cloud.count.toLocaleString('es-CO')} puntos…`, 'busy'); await tick();
-        results.push(Cubicaje.analyze(slots[i].cloud, opts()));
+        results.push(Cubicaje.analyze(slots[i].cloud, opts(i)));
       }
       if (S.splitPending) {      // un solo escaneo: el volco delantero es el que queda hacia el frente (cabezote)
         if (!Cubicaje.frontFirst(results[0], results[1])) { results.reverse(); slots.reverse(); S.slots = slots.slice(); }
@@ -303,7 +315,15 @@
     showRecord();
   }
   $('btnRecalc').addEventListener('click', () => analyzeCurrent());
-  ['optPlane', 'optTail', 'optCell', 'optDead'].forEach(id => $(id).addEventListener('change', () => { if (S.slots.filter(Boolean).length >= need()) analyzeCurrent(); }));
+  ['optPlane', 'optTail', 'optCell', 'optDead'].forEach(id => $(id).addEventListener('change', async () => {
+    const ready = S.slots.filter(Boolean).length >= need();
+    if (ready) await analyzeCurrent();
+    if (id === 'optPlane' && $('optPlane').value === 'custom' && !S.tops.some(Boolean)) {
+      if (!ready || !S.rec) { setStatus('Tope personalizado: carga primero el escaneo; el tope se dibuja en el resultado, en "Tope máximo de llenado".'); return; }
+      $('topeBox').open = true; $('topeBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setStatus('Tope personalizado: dibuja la superficie en "Tope máximo de llenado" y pulsa "Aplicar y recalcular". Mientras tanto se usa el borde de las paredes.');
+    }
+  }));
 
   // ================================================================== control de duplicados y de placa
   const normPlaca = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -633,7 +653,8 @@
     S.rec = rec; S.ui = 0; S.saved = true;
     writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice()); setFirmas(rec.firmas);
     const o = U(rec)[0].opts;
-    $('optPlane').value = o.planeMode; $('optTail').checked = !!o.limitTailgate; $('optDead').checked = o.deadZone !== false; $('optCell').value = String(o.cell);
+    S.tops = [0, 1].map(i => { const u = U(rec)[i]; return u && u.opts.planeMode === 'custom' && u.opts.topNodes ? u.opts.topNodes.map(n => n.slice()) : null; });
+    $('optPlane').value = S.tops.some(Boolean) ? 'custom' : (o.planeMode === 'level' ? 'level' : 'rim'); $('optTail').checked = !!o.limitTailgate; $('optDead').checked = o.deadZone !== false; $('optCell').value = String(o.cell);
     const ps = U(rec).map(u => u.fill ? u.fill.pct : 100);
     $('fillBoth').checked = ps.every(p => Math.abs(p - ps[0]) < 0.05);
     $('btnRecalc').disabled = true; $('dupWarn').innerHTML = '';
@@ -681,7 +702,16 @@
 
   // ================================================================== mostrar registro
   const G = Graficos({ $, fmt, esc, unit: cur, fillFor: p => fillFor(p, S.ui) });
-  function redraw2D() { G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); drawTrain(); }
+  // Editor del tope máximo de llenado (por volco). Aplicar = guardar los puntos y recalcular con el escaneo cargado.
+  const T = TopeEditor({ $, fmt, setupCanvas: G.setupCanvas, unit: cur,
+    canEdit: () => S.slots.filter(Boolean).length >= need(),
+    limitTail: () => $('optTail').checked,
+    apply: async nodes => {
+      S.tops[S.ui] = nodes;
+      if (nodes) $('optPlane').value = 'custom'; else if (!S.tops.some(Boolean)) $('optPlane').value = 'rim';
+      await analyzeCurrent();
+    } });
+  function redraw2D() { G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(); drawTrain(); }
 
   function showRecord() {
     const rec = S.rec;
@@ -703,7 +733,7 @@
     renderHeader(); renderCompare(); renderBreakdown(); renderDetail();
     if (viewer) { viewer.setData(u); segActive($('segView'), $('segView').querySelector('[data-view=home]')); }
     syncFill();
-    G.drawPlan(); G.drawLong(); G.drawCross();
+    G.drawPlan(); G.drawLong(); G.drawCross(); T.draw();
     G.renderCondition();
     if (viewerCond) { viewerCond.setData(u); segActive($('segView2'), $('segView2').querySelector('[data-view=home]')); }
     renderAforo();
@@ -750,6 +780,7 @@
     if (out(s.volume, 4, 40)) warns.push(`${tag}volumen fuera del rango esperado para un volco (${fmt(s.volume)} m³).`);
     if (Math.abs(s.pitchDeg) > 8 || Math.abs(s.rollDeg) > 8) warns.push(`${tag}el vehículo está muy inclinado; ubícalo en terreno más plano.`);
     if (s.removedPoints > 0.25 * s.points) warns.push(`${tag}más del 25 % de los puntos quedó fuera del volco: el escaneo incluye mucho entorno. Escanea solo el interior.`);
+    if (u.opts.planeMode === 'custom') warns.push(`${tag ? tag + 'la' : 'La'} capacidad se calculó con un tope de llenado personalizado (dibujado por quien cubicó), no con el borde detectado automáticamente.`);
     if (!tm && !(s.breakdown.dead < 0)) warns.push('No se detectó cajón del pistón. Si la volqueta lo tiene, verifica que el escaneo cubra bien el frente; si no lo tiene, ignora este aviso.');
     const m = manualOf(S.rec.form, i);
     if (m && Math.abs(s.volume - m) / m * 100 > 2.5 * S.cfg.tolFlex) warns.push(`${tag}la diferencia con el flexómetro supera el ${fmt(2.5 * S.cfg.tolFlex, 0)} %. Revisa las medidas manuales o re-escanea.`);
@@ -761,7 +792,7 @@
       ['Largo interno', fmt(s.length) + ' m'], ['Ancho interno (centro)', fmt(s.widthMid) + ' m'],
       ['Profundidad en el centro', fmt(s.depthCenter) + ' m'], ['Profundidad media', fmt(s.meanDepth) + ' m'],
       ['Área útil en planta', fmt(s.area) + ' m²'],
-      ['Criterio', (o.planeMode === 'rim' ? 'Paralelo al borde' : 'Horizontal') + (o.limitTailgate ? ' · limitado a compuerta' : '')],
+      ['Tope de llenado', criterio(o)],
       ['Compuerta vs. borde lateral', s.tailDrop > 0 ? `${fmt(s.tailDrop * 100, 1)} cm más baja` : `${fmt(-s.tailDrop * 100, 1)} cm más alta`],
       ['Inclinación long. / lateral', `${fmt(s.pitchDeg, 1)}° / ${fmt(s.rollDeg, 1)}°`],
       ['Zona sin datos (interpolada)', fmt(s.holePct, 1) + ' %'],
@@ -1049,12 +1080,15 @@
     const h = await safeList(); if (!h.length) { alert('No hay registros para exportar.'); return; }
     Registro.download(new Blob(['﻿' + buildCsv(h)], { type: 'text/csv' }), `cubicaciones_lidar_${today()}.csv`);
   });
+  const TOPES = { rim: 'borde', level: 'horizontal', custom: 'personalizado' };
+  const topeCsv = e => (e.units && e.units[0].tope ? e.units.map(u => TOPES[u.tope] || u.tope) : [TOPES[(e.opts || {}).planeMode] || 'borde'])
+    .filter((v, i, a) => a.indexOf(v) === i).join(' + ');
   function buildCsv(h) {
     const head = ['tipo', 'clase', 'placa', 'placa_remolque', 'fecha', 'vigente_hasta', 'empresa', 'conductor', 'cc', 'cubicado_por', 'cubicacion_final_m3', 'llenado_asignado_%', 'altura_material_m',
       'capacidad_a_ras_m3', 'caja_LxAxH_m3', 'volumen_muerto_m3',
       'volco1_a_ras_m3', 'volco1_final_m3', 'volco2_a_ras_m3', 'volco2_final_m3',
       'largo_manual_m', 'ancho_manual_m', 'alto_manual_m', 'volumen_util_manual_m3', 'volumen_muerto_m3', 'largo2_manual_m', 'ancho2_manual_m', 'alto2_manual_m', 'volumen2_util_manual_m3', 'volumen2_muerto_m3', 'dif_%', 'var_vs_anterior_%',
-      'largo_lidar_m', 'ancho_lidar_m', 'prof_media_m', 'material', 'densidad_t_m3', 'peso_estimado_t', 'carga_maxima_t',
+      'largo_lidar_m', 'ancho_lidar_m', 'prof_media_m', 'tope_llenado', 'material', 'densidad_t_m3', 'peso_estimado_t', 'carga_maxima_t',
       'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones'];
     const n3 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(3).replace('.', ',');
     const n1 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(1).replace('.', ',');
@@ -1065,7 +1099,7 @@
         n3(e.fillHeight), n3(e.volume), n3(e.box), n3(-(e.dead || 0)),
         n3(us[0].volume), n3(us[0].finalVolume), n3(us[1] && us[1].volume), n3(us[1] && us[1].finalVolume),
         n3(f.largo), n3(f.ancho), n3(f.alto), n3(f.volManual), n3(f.volMuerto), n3(f.largo2), n3(f.ancho2), n3(f.alto2), n3(f.volManual2), n3(f.volMuerto2), n1(x.diff), n1(x.prevDiff),
-        n3(e.length), n3(e.width), n3(e.depth), f.material, n3(f.densidad), f.densidad ? n3(fin * f.densidad) : '', n3(f.cargaMax),
+        n3(e.length), n3(e.width), n3(e.depth), topeCsv(e), f.material, n3(f.densidad), f.densidad ? n3(fin * f.densidad) : '', n3(f.cargaMax),
         e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs];
     });
     return [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -1200,8 +1234,10 @@
     const imgVolco = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', opt: { points: true, fill: false, colorMode: 0, size: 2 } }, 900);
     const imgFill = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', opt: { points: true, fill: true, colorMode: 0, fillAlpha: 1 }, drop: fullDrop }, 900);
     const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, zoom: 0.88, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
-    G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition();
+    G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(true);
     const png = id => $(id).toDataURL('image/png');
+    const custom = u.opts.planeMode === 'custom', imgTope = custom ? png('cvTope') : '';
+    T.draw();
     const D = Visor3D.deadShapeOf(u), m = manualOf(f, i), d = m ? (s.volume - m) / m * 100 : null;
     const af = aforoRows(i, 0.10), half = Math.ceil(af.length / 2);
     const afTbl = rows => `<table class="rp-aforo"><tr><th>Borde → material</th><th>Altura</th><th>Volumen</th><th>%</th></tr>${rows.map(r => `<tr><td>${fmt(r.toRim * 100, 0)} cm</td><td>${fmt(r.height)} m</td><td><b>${fmt(r.volume)} m³</b></td><td>${fmt(r.pct, 0)} %</td></tr>`).join('')}</table>`;
@@ -1213,12 +1249,15 @@
           ${tr(`<b>= Cubicación del ${UNAME[i].toLowerCase()}</b>`, '<b>' + fmt(F.volume) + ' m³</b>')}
           ${tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde')}
           ${tr('Medición manual (flexómetro)', m ? fmt(m) + ' m³ · diferencia ' + sgnPct(d) : '—')}
-          ${tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}</table></div>` : ''}
+          ${tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}
+          ${tr('Tope de llenado', criterio(u.opts))}</table></div>` : ''}
         <div class="rp-box"><h3>Modelo 3D del volco (nube de puntos LiDAR)</h3>${imgVolco ? `<img class="rp-img" src="${imgVolco}">` : '—'}</div>
         <div class="rp-box"><h3>Modelo 3D con llenado asignado (${fmt(F.pct, 0)} % · ${fmt(F.volume)} m³)</h3>${imgFill ? `<img class="rp-img" src="${imgFill}">` : '—'}</div>
         <div class="rp-box rp-full ${tm ? '' : 'rp-break'}"><h3>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo · rayado = volumen muerto)</h3><img class="rp-img rp-w" src="${png('cvPlan')}"></div>
         <div class="rp-box"><h3>Corte longitudinal (centro): compuerta → frente</h3><img class="rp-img rp-w" src="${png('cvLong')}"></div>
         <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
+        ${custom ? `<div class="rp-box rp-full"><h3>Tope máximo de llenado personalizado (vista lateral: compuerta → frente)</h3><img class="rp-img rp-w" src="${imgTope}">
+          <div class="rp-note">Puntos del tope (distancia desde la compuerta → altura sobre el piso): ${u.opts.topNodes.map(n => `${fmt(n[0])} m → ${fmt(n[1])} m`).join(' · ')}. Entre puntos el tope es recto; de lado a lado es horizontal respecto al piso.</div></div>` : ''}
         <div class="rp-box rp-full"><h3>Volumen muerto: cajón del gato hidráulico</h3>
           ${D ? `<table style="margin-bottom:6px">${tr('Forma', 'cuña trapezoidal ajustada con la nube de puntos')}
             ${tr('Base / arriba (desde la pared del frente)', `${fmt(D.lFront - D.a)} m / ${fmt(D.lFront - Math.min(D.lFront, D.a + D.b * D.hTop))} m`)}
@@ -1267,10 +1306,10 @@
     };
     const T = total(), s = rec.summary, v = vigOf(f.fecha), mt = manualTotal(f, S.tipo), d = mt ? (s.volume - mt) / mt * 100 : null, peso = pesoInfo(f, T.volume, s.volume);
     // gráficos 2D: se abren y redibujan aunque la sección "Planta y cortes" esté plegada
-    const cuts = document.querySelector('.cuts'), wasOpen = cuts.open; cuts.open = true;
+    const cuts = $('cutsBox'), wasOpen = cuts.open, tb = $('topeBox'), tbOpen = tb.open; cuts.open = true; tb.open = true;
     const parts = us.map((u, i) => unitReport(i, f));
     drawTrain(); const imgTrain = tm ? $('cvTrain').toDataURL('image/png') : '';
-    selectUnit(keep); cuts.open = wasOpen;
+    selectUnit(keep); cuts.open = wasOpen; tb.open = tbOpen;
     const F = us[0].fill, cfg = S.cfg, logo = await logoData() || 'logo-ccsn.png', fotos = rec.photos || [];
     $('report').innerHTML = formatoOficial(f, firmas, logo, tm) + `
       <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>Reporte de cubicación · ${esc(claseName(f, S.tipo))} · LiDAR</h1>
@@ -1297,7 +1336,8 @@
           tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde') +
           tr('Medición manual (flexómetro)', f.volManual ? fmt(f.volManual) + ' m³' + (f.largo ? ` (${fmt(f.largo)} × ${fmt(f.ancho)} × ${fmt(f.alto)} m)` : '') : '—') +
           tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d)) +
-          tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}
+          tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`) +
+          tr('Tope de llenado', criterio(us[0].opts))}
           ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table></div>
         ${tm ? `<div class="rp-box rp-full"><h3>Esquema del tráiler y llenado asignado</h3><img class="rp-img rp-w" src="${imgTrain}"></div>` : ''}
       </div>
