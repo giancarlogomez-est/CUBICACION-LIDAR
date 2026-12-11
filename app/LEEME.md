@@ -113,7 +113,10 @@ lateral, define tú el tope en **Resultado → Tope máximo de llenado** (debajo
 - El tope es una línea quebrada a lo largo del volco y recto de lado a lado. En tractomula cada volco
   tiene el suyo. Queda guardado en el registro, sale en el reporte (con la gráfica y los puntos) y en
   el CSV (columna `tope_llenado`).
-- Solo se puede cambiar con el escaneo cargado; en un registro abierto del historial se ve pero no se edita.
+- También se puede cambiar en un **registro abierto desde el historial** (*Abrir 3D*), sin volver a cargar el
+  escaneo: se recalcula con la nube guardada en el registro (hasta 900.000 puntos). El resultado puede variar
+  hasta cerca de 1 % frente al escaneo completo y el registro queda con ese aviso; para el valor definitivo
+  carga de nuevo la carpeta o el ZIP del escaneo. Lo mismo aplica al cambiar el criterio y pulsar *Recalcular*.
 
 ## Método de cálculo
 1. Piso (RANSAC), orientación de paredes, frente (extremo más alto) y compuerta.

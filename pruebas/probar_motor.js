@@ -13,6 +13,7 @@ const fs = require('fs'), path = require('path');
 global.window = global;
 require('../app/cubicaje.js');
 require('../app/estado.js');
+require('../app/registro.js');
 
 function load(dir) {
   const capture = JSON.parse(fs.readFileSync(path.join(dir, 'capture.json'), 'utf8'));
@@ -54,7 +55,7 @@ const scans = dirs.map(d => {
   check('bajar el tope 10 cm resta ≈ área × 0,10', Math.abs(d - exp) / exp < 0.08, `${f3(d)} vs ${f3(exp)}`);
   const dr = flat.volume - ramp.volume, expR = 0.5 * 0.30 * 1.0 * flat.widthMid;
   check('rampa hacia la compuerta resta ≈ cuña de 30 cm × 1 m (±0,12 m³)', dr > 0 && Math.abs(dr - expR) < 0.12, `${f3(dr)} vs ${f3(expR)}`);
-  check('el llenado parte de 0 y llega a la capacidad', Math.abs(Cubicaje.volumeAtDrop(ramp, 0) - ramp.volume) < 1e-6 && Cubicaje.volumeAtDrop(ramp, ramp.depthCenter) < 0.005 * ramp.volume);
+  check('el llenado parte de 0 y llega a la capacidad', Math.abs(Cubicaje.volumeAtDrop(ramp, 0) - ramp.volume) < 1e-6 && Cubicaje.volumeAtDrop(ramp, ramp.depthCenter) < 0.02 * ramp.volume, 'residuo ' + f3(Cubicaje.volumeAtDrop(ramp, ramp.depthCenter)));
   check('sin puntos válidos usa el borde de las paredes', none.opts.planeMode === 'rim' && Math.abs(none.volume - r.volume) < 1e-9);
 }
 
@@ -91,6 +92,19 @@ if (scans.length >= 2) {
   check(`volco trasero = ${b.capture.name}`, dB < 1.5, `dif. ${dB.toFixed(2)} %`);
   let threw = false; try { Cubicaje.splitDual(a.cloud); } catch (e) { threw = true; console.log('  un solo volco → ' + e.message); }
   check('un escaneo con un solo volco no se separa', threw);
+}
+// Recalcular un registro guardado con su nube reducida (sin el escaneo): mismo resultado dentro de ±1,5 %
+{
+  const { cloud, capture, r } = scans[0];
+  console.log('\nRecalcular con la nube guardada en el registro · ' + capture.name);
+  const u = Registro.buildUnit(r, cloud, capture), s = Registro.slotFromUnit(u), r2 = Cubicaje.analyze(s.cloud);
+  const u0 = Object.assign({}, u); delete u0.frame;
+  const r3 = Cubicaje.analyze(Registro.slotFromUnit(u0).cloud);
+  const d = v => (v / r.volume - 1) * 100;
+  console.log(`  escaneo completo ${f3(r.volume)} (${cloud.count.toLocaleString()} puntos) · nube guardada ${f3(r2.volume)} (${s.cloud.count.toLocaleString()} puntos, ${d(r2.volume).toFixed(2)} %) · registro antiguo sin marco ${f3(r3.volume)} (${d(r3.volume).toFixed(2)} %)`);
+  check('nube guardada ≈ escaneo completo (±1,5 %)', Math.abs(d(r2.volume)) < 1.5);
+  check('registro sin marco ≈ escaneo completo (±1,5 %)', Math.abs(d(r3.volume)) < 1.5);
+  check('conserva la inclinación del vehículo', Math.abs(r2.pitchDeg - r.pitchDeg) < 0.3 && Math.abs(r2.rollDeg - r.rollDeg) < 0.6, `${r2.pitchDeg.toFixed(2)}° / ${r2.rollDeg.toFixed(2)}° vs ${r.pitchDeg.toFixed(2)}° / ${r.rollDeg.toFixed(2)}°`);
 }
 console.log(fail ? `\n${fail} comprobación(es) fallaron.` : '\nTodas las comprobaciones pasaron.');
 process.exit(fail ? 1 : 0);

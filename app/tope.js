@@ -101,7 +101,7 @@
       $('btnTopeApply').classList.toggle('hidden', !editing);
       $('topeEst').textContent = dirty && nodes ? `Capacidad estimada ≈ ${fmt(estimate(u))} m³ (ahora ${fmt(u.summary.volume)} m³)` : '';
       $('topeHelp').innerHTML = !can
-        ? 'Registro guardado: para cambiar el tope vuelve a cargar la carpeta del escaneo. Línea azul = tope con el que se cubicó.'
+        ? 'Para cambiar el tope carga el escaneo. Línea azul = tope con el que se cubicó.'
         : nodes
           ? '<b>Arrastra los puntos</b> hasta donde realmente se puede llenar. Clic sobre la línea: agrega un punto · doble clic en un punto: lo quita. Los puntos se pegan al borde detectado si pasan cerca. El modelo 3D muestra en verde el tope que estás dibujando. Luego pulsa <b>Aplicar y recalcular</b>.'
           : 'Vista lateral del volco. Línea azul = tope actual de llenado (también se ve en el modelo 3D). Si el volco tiene realces irregulares, usa <b>Seguir el borde detectado</b> o <b>Dibujar a mano</b> para crear el tope.';

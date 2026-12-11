@@ -256,6 +256,7 @@
   }
   async function loadScan(slot, loader, label) {
     if (!okDiscard('¿Cargar otro escaneo de todas formas?')) return;
+    if (S.slots.some(s => s && s.saved)) S.slots = [null, null];      // había un registro abierto: su nube guardada no se mezcla con escaneos nuevos
     setStatus('Leyendo ' + label + '…', 'busy'); await tick();
     let data;
     try { data = await loader(); } catch (e) { console.error(e); setStatus(readError(e), 'err'); return; }
@@ -291,6 +292,9 @@
     let slots = S.slots.filter(Boolean); if (slots.length < need()) return;
     slots = slots.slice(0, need());
     const t0 = performance.now(), n = slots.reduce((a, s) => a + s.cloud.count, 0);
+    if ($('optPlane').value === 'level' && slots.some(s => s.saved && !s.saved.frame)) {
+      setStatus('Este registro se guardó con una versión anterior y no conserva la inclinación del vehículo: el criterio "Horizontal" necesita el escaneo original. Carga de nuevo la carpeta o el ZIP del escaneo.', 'err'); return;
+    }
     try {
       let results = [];
       for (let i = 0; i < slots.length; i++) {
@@ -303,7 +307,17 @@
       }
       const keep = sameScans(S.rec, slots) ? S.rec : null;
       const pcts = keep ? U(keep).map(u => u.fill ? u.fill.pct : null) : [];
-      const units = results.map((r, i) => Registro.buildUnit(r, slots[i].cloud, slots[i].capture));
+      const units = results.map((r, i) => {
+        const sv = slots[i].saved;
+        if (sv && !sv.frame) { r.pitchDeg = sv.pitchDeg; r.rollDeg = sv.rollDeg; }     // la nube guardada ya viene nivelada
+        const u = Registro.buildUnit(r, slots[i].cloud, slots[i].capture);
+        if (sv) {      // recalculado con la nube guardada en el registro (no con el escaneo completo)
+          u.recalc = { n: slots[i].cloud.count, de: sv.points };
+          u.summary.points = sv.points; u.summary.removedPoints = sv.removedPoints;
+          if (!sv.frame) delete u.frame;
+        }
+        return u;
+      });
       results = null;
       const rec = isTM() ? Registro.buildDual(units, readForm()) : Object.assign(Registro.build0(readForm()), units[0]);
       if (keep) { rec.id = keep.id; rec.createdAt = keep.createdAt; }
@@ -674,8 +688,10 @@
     $('optPlane').value = S.tops.some(Boolean) ? 'custom' : (o.planeMode === 'level' ? 'level' : 'rim'); $('optTail').checked = !!o.limitTailgate; $('optDead').checked = o.deadZone !== false; $('optCell').value = String(o.cell);
     const ps = U(rec).map(u => u.fill ? u.fill.pct : 100);
     $('fillBoth').checked = ps.every(p => Math.abs(p - ps[0]) < 0.05);
-    $('btnRecalc').disabled = true; $('dupWarn').innerHTML = '';
-    setStatus(`Registro guardado de ${rec.form.placa || rec.scan.name} (escaneo ${U(rec).map(u => u.scan.name).join(' + ')}). Para cambiar el criterio vuelve a cargar la carpeta.`);
+    // nube guardada de cada volco: permite cambiar el tope o el criterio y recalcular sin volver a cargar el escaneo
+    const sl = U(rec).map(u => Registro.slotFromUnit(u)); S.slots = [sl[0], sl[1] || null];
+    $('btnRecalc').disabled = false; $('dupWarn').innerHTML = '';
+    setStatus(`Registro guardado de ${rec.form.placa || rec.scan.name} (escaneo ${U(rec).map(u => u.scan.name).join(' + ')}). Puedes cambiar el tope o el criterio y recalcular con la nube guardada; para la máxima precisión carga de nuevo el escaneo.`);
     showPage('pNueva');
     showRecord();
     updatePlacaInfo();
@@ -790,7 +806,7 @@
   /** Avisos de calidad de un volco: valores fuera de lo normal indican un escaneo incompleto */
   function unitWarns(u, i) {
     const s = u.summary, warns = [], out = (v, a, b) => !(v >= a && v <= b), tm = isTM(), tag = tm ? UNAME[i] + ': ' : '';
-    if (s.holePct > 5) warns.push(`${tag}el ${fmt(s.holePct, 1)} % del fondo no tiene puntos y fue interpolado. Re-escanea cubriendo todo el piso.`);
+    if (s.holePct > 5 && !u.recalc) warns.push(`${tag}el ${fmt(s.holePct, 1)} % del fondo no tiene puntos y fue interpolado. Re-escanea cubriendo todo el piso.`);
     if (s.rimInliers < 0.6 * s.rimSamples) warns.push(`${tag}el borde superior de las paredes no es uniforme o no se escaneó completo; revisa el corte longitudinal.`);
     if (out(s.length, 2.5, tm ? 11 : 9)) warns.push(`${tag}largo interno inusual (${fmt(s.length)} m). Verifica que el escaneo incluya compuerta y frente.`);
     if (out(s.widthMid, 1.7, 2.8)) warns.push(`${tag}ancho interno inusual (${fmt(s.widthMid)} m). Verifica que se escanearon ambas paredes laterales.`);
@@ -798,6 +814,7 @@
     if (out(s.volume, 4, 40)) warns.push(`${tag}volumen fuera del rango esperado para un volco (${fmt(s.volume)} m³).`);
     if (Math.abs(s.pitchDeg) > 8 || Math.abs(s.rollDeg) > 8) warns.push(`${tag}el vehículo está muy inclinado; ubícalo en terreno más plano.`);
     if (s.removedPoints > 0.25 * s.points) warns.push(`${tag}más del 25 % de los puntos quedó fuera del volco: el escaneo incluye mucho entorno. Escanea solo el interior.`);
+    if (u.recalc) warns.push(`${tag ? tag + 'recalculado' : 'Recalculado'} desde el historial con la nube guardada en el registro (${u.recalc.n.toLocaleString('es-CO')} de ${u.recalc.de.toLocaleString('es-CO')} puntos). La capacidad puede variar hasta cerca de 1 % frente al escaneo completo; para el valor definitivo carga de nuevo el escaneo.`);
     if (u.opts.planeMode === 'custom') warns.push(`${tag ? tag + 'la' : 'La'} capacidad se calculó con un tope de llenado personalizado (dibujado por quien cubicó), no con el borde detectado automáticamente.`);
     if (!tm && !(s.breakdown.dead < 0)) warns.push('No se detectó cajón del pistón. Si la volqueta lo tiene, verifica que el escaneo cubra bien el frente; si no lo tiene, ignora este aviso.');
     const m = manualOf(S.rec.form, i);

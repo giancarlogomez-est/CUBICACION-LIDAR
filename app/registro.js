@@ -54,9 +54,27 @@
         bottom: g.bottom, top: g.top, fillTop: g.fillTop, depth: g.depth },
       geom: Object.assign({}, G),
       rim: { L: r.rim.L, W: r.rim.W, H: r.rim.H, inliers: r.rim.inliers },
+      // marco local → mundo: permite recalcular después con la nube guardada (punto = p0 + w·dirW + l·dirL + h·nUp)
+      frame: { p0: r.frame.p0.slice(), dirW: r.frame.dirW.slice(), dirL: r.frame.dirL.slice(), nUp: r.frame.nUp.slice() },
       view: { n: m, pos, col, dev },
       condition: cond,
     };
+  }
+  /** "Escaneo" reconstruido con la nube guardada de un volco, para recalcular un registro del historial sin
+   *  volver a cargar la carpeta. Con frame (registros desde v2.10) los puntos vuelven a su posición original;
+   *  sin él quedan en el marco del volco (piso horizontal): sirve para el tope, no para el criterio Horizontal. */
+  function slotFromUnit(u) {
+    const v = u.view, n = v.n, f = u.frame || null, xyz = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) {
+      const l = v.pos[3 * k] / 1000, h = v.pos[3 * k + 1] / 1000, w = v.pos[3 * k + 2] / 1000;
+      if (f) for (let j = 0; j < 3; j++) xyz[3 * k + j] = f.p0[j] + w * f.dirW[j] + l * f.dirL[j] + h * f.nUp[j];
+      else { xyz[3 * k] = l; xyz[3 * k + 1] = h; xyz[3 * k + 2] = w; }
+    }
+    const sc = u.scan, s = u.summary;
+    return { cloud: { xyz, rgb: v.col, count: n }, label: sc.name,
+      capture: { id: sc.id, name: sc.name, capture_date: sc.date, duration: sc.duration,
+        meta_data: { world_frame: { locationText: sc.location, latitude: sc.lat, longitude: sc.lon } } },
+      saved: { frame: !!f, points: s.points, removedPoints: s.removedPoints, pitchDeg: s.pitchDeg, rollDeg: s.rollDeg } };
   }
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now() + Math.random().toString(16).slice(2));
   const head = (tipo, form) => ({ id: newId(), createdAt: new Date().toISOString(), tipo, form: Object.assign({}, form || {}), photo: null, photos: [], thumb: null });
@@ -349,7 +367,7 @@
     return res;
   }
 
-  global.Registro = { build, build0: form => head('volqueta', form), buildUnit, buildDual, units, aggregate, hydrate, save, list, get, remove, toFileBlob, fromFileBlob, fileName, download,
+  global.Registro = { slotFromUnit, build, build0: form => head('volqueta', form), buildUnit, buildDual, units, aggregate, hydrate, save, list, get, remove, toFileBlob, fromFileBlob, fileName, download,
     folderSupported, chooseFolder, getFolder, folderReady, backupToFolder, removeFromFolder, readFolderFiles, importFiles, setting,
     makeZip, backupZip, backupEntries, placaDir, baseName };
 })(window);
