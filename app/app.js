@@ -58,6 +58,7 @@
 
   // ================================================================== configuración
   const CFG_DEF = Object.assign({ org: '', proyecto: '', vigMeses: 12, vigAviso: 30, tolFlex: 3, tolPrev: 2, logo: null,
+    rpFormato: false,      // incluir el formato oficial de medición manual como primera hoja del informe
     fmtTitulo: 'CUBICAJE VOLQUETAS', fmtCodigo: 'CO-CO-1CO406-CNT-PL-022', fmtRev: 'Rev.0', fmtFecha: '27/10/2026', fmtSigla: 'CCSN',
     rutaRespaldo: 'OneDrive - OHLAGROUP\\002 ACCESOS NORTE\\008 CUBICACIÓN DE VOLQUETAS',
     // OneDrive: ID de aplicación (cliente) e inquilino del registro en Microsoft Entra ID; enlace opcional de la carpeta compartida
@@ -74,6 +75,7 @@
     $('cOrg').value = c.org || ''; $('cProyecto').value = c.proyecto || ''; $('cVig').value = c.vigMeses; $('cVigAviso').value = c.vigAviso;
     $('cTolFlex').value = c.tolFlex; $('cTolPrev').value = c.tolPrev; $('cLogoPrev').src = c.logo || 'logo-ccsn.png';
     for (const [k, id] of Object.entries(FMT_IDS)) $(id).value = c[k] || '';
+    $('cRpFormato').checked = !!c.rpFormato;
     Nube.config(c); renderNube();
   }
   S.cfg = Object.assign({}, CFG_DEF);
@@ -82,6 +84,7 @@
     Object.assign(S.cfg, { org: $('cOrg').value.trim(), proyecto: $('cProyecto').value.trim(), vigMeses: num('cVig', 12), vigAviso: num('cVigAviso', 30),
       tolFlex: num('cTolFlex', 3), tolPrev: num('cTolPrev', 2) });
     for (const [k, id] of Object.entries(FMT_IDS)) S.cfg[k] = $(id).value.trim();
+    S.cfg.rpFormato = $('cRpFormato').checked;
     try { await Registro.setting('config', S.cfg); $('confState').textContent = '✓ Configuración guardada'; $('confState').className = 'savestate ok'; }
     catch (e) { alert('No se pudo guardar la configuración: ' + e.message); }
     applyCfg(); if (S.rec) { renderCompare(); renderDetail(); }
@@ -131,7 +134,7 @@
     setTipo(CLASES[S.clase][1]);
   }
   function clearSession() {
-    S.rec = null; S.slots = [null, null]; S.ui = 0; S.saved = false; S.prev = null; resetTops();
+    S.rec = null; S.slots = [null, null]; S.ui = 0; S.saved = false; S.prev = null; S.recub = null; resetTops();
     $('resultCard').classList.add('hidden'); $('condCard').classList.add('hidden');
     $('btnRecalc').disabled = true; $('dupWarn').innerHTML = ''; setStatus('');
     setPhotos([]); setFirmas({}); updateDropStates();
@@ -268,7 +271,7 @@
         S.splitPending = true; S.splitGap = sp.gap;
       } catch (e) { console.error(e); S.slots = [null, null]; updateDropStates(); setStatus(e.message, 'err'); return; }
     } else S.slots[slot] = { cloud: data.cloud, capture: data.capture, label, src: data.src };
-    if (first) resetForm(data.capture);
+    if (first) { if (S.recub) touched = [false, false]; else resetForm(data.capture); }      // recubicaje: se conservan los datos del vehículo
     updateDropStates();
     if (S.slots.filter(Boolean).length < need()) {
       $('resultCard').classList.add('hidden'); $('condCard').classList.add('hidden');
@@ -646,10 +649,24 @@
     $('btnDescargarOD') && ($('btnDescargarOD').onclick = () => Registro.download(z.blob, z.name));
   }
 
+  /** Recubicaje: nueva cubicación de un vehículo del historial. Deja listos sus datos (tipo, placa, empresa,
+   *  conductor, material) y solo falta cargar el escaneo nuevo; al guardar queda como otra cubicación de la placa. */
+  async function recubicar(id) {
+    const h = (S.hist.length ? S.hist : await safeList()).find(x => x.id === id); if (!h) return;
+    if (!okDiscard('¿Empezar el recubicaje de todas formas?')) return;
+    const f = h.form, insp = $('fInspector').value.trim();
+    clearSession(); setClase(claseKey(f, tipoOf(h)));
+    writeForm({ placa: f.placa, placaRemolque: f.placaRemolque, empresa: f.empresa, conductor: f.conductor, cc: f.cc, inspector: insp || f.inspector,
+      material: f.material, densidad: f.densidad, cargaMax: f.cargaMax, fecha: today() });
+    touched = [false, false]; S.recub = { id: h.id, placa: f.placa };
+    showPage('pNueva'); await updatePlacaInfo();
+    setStatus(`Recubicaje de ${f.placa}: carga el nuevo escaneo LiDAR. Cubicación anterior del ${fmtDate(f.fecha || h.createdAt)}: ${fmt(h.finalVolume ?? h.volume)} m³ (capacidad a ras ${fmt(h.volume)} m³). Revisa conductor y medidas manuales antes de guardar.`);
+  }
+
   async function openRecord(id) {
     if (S.rec && S.rec.id !== id && !okDiscard('¿Abrir el registro de todas formas?')) return;
     const rec = await Registro.get(id); if (!rec) { alert('No se encontró el registro.'); return; }
-    S.slots = [null, null]; S.rec = null; setClase(claseKey(rec.form, rec.tipo));
+    S.slots = [null, null]; S.rec = null; S.recub = null; setClase(claseKey(rec.form, rec.tipo));
     S.rec = rec; S.ui = 0; S.saved = true;
     writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice()); setFirmas(rec.firmas);
     const o = U(rec)[0].opts;
@@ -1014,7 +1031,7 @@
       g.forEach((h, i) => {
         const m = manualTotal(h.form, tipoOf(h)), p = i ? g[i - 1] : null;
         out.set(h.id, { diff: m ? (h.volume - m) / m * 100 : null, manual: m, vig: vigOf(hDate(h)), last: i === g.length - 1,
-          prevDiff: p && p.volume ? (h.volume - p.volume) / p.volume * 100 : null });
+          prevDiff: p && p.volume ? (h.volume - p.volume) / p.volume * 100 : null, n: i + 1 });
       });
     }
     return out;
@@ -1043,7 +1060,7 @@
       return `<tr class="${S.rec && S.rec.id === h.id ? 'sel' : ''}">
         <td>${h.thumb ? `<img class="thumb" src="${h.thumb}" alt="">` : ''}</td>
         <td><span class="tipochip ${tm ? 'tm' : ''}">${esc(claseName(h.form, tipoOf(h)).replace('Volqueta ', '').replace(/^./, c => c.toUpperCase()))}</span></td>
-        <td><b>${esc(h.form.placa)}</b>${tm && h.form.placaRemolque ? `<small class="sub2">tráiler ${esc(h.form.placaRemolque)}</small>` : ''}</td><td>${fmtDate(h.form.fecha || h.createdAt)}</td><td>${esc(h.form.empresa)}</td>
+        <td><b>${esc(h.form.placa)}</b>${tm && h.form.placaRemolque ? `<small class="sub2">tráiler ${esc(h.form.placaRemolque)}</small>` : ''}</td><td>${fmtDate(h.form.fecha || h.createdAt)}${e.n > 1 ? `<small class="sub2 recub">Recubicaje n.º ${e.n - 1}</small>` : ''}</td><td>${esc(h.form.empresa)}</td>
         <td>${esc(h.form.conductor)}${h.form.cc ? `<small class="sub2">C.C. ${esc(h.form.cc)}</small>` : ''}</td>
         <td class="num"><b>${fmt(h.finalVolume ?? h.volume)}</b>${tm && h.units ? `<small class="sub2">${h.units.map(u => fmt(u.finalVolume)).join(' + ')}</small>` : ''}</td><td class="num">${fmt(h.fillPct ?? 100, 1)} %</td>
         <td class="num">${fmt(h.volume)}</td><td class="num">${e.manual ? fmt(e.manual) : '—'}</td>
@@ -1051,9 +1068,10 @@
         <td class="num ${pd == null ? '' : Math.abs(pd) <= S.cfg.tolPrev ? 'diff-ok' : 'diff-bad'}">${pd == null ? '—' : sgnPct(pd)}</td>
         <td><span class="chip ${cls}">${esc(h.rating)}</span></td>
         <td>${e.vig.state === 'none' ? '—' : `<span class="vig ${e.vig.state}" title="Vigente hasta ${e.vig.exp.toLocaleDateString('es-CO')}">${e.vig.text}</span>`}</td>
-        <td style="white-space:nowrap"><button class="small primary" data-open="${h.id}">Abrir 3D</button> <button class="small" data-dl="${h.id}" title="Descargar archivo .cubicaje">Descargar</button> <button class="small danger" data-del="${h.id}">Eliminar</button></td></tr>`;
+        <td style="white-space:nowrap"><button class="small primary" data-open="${h.id}">Abrir 3D</button> <button class="small" data-recub="${h.id}" title="Nueva cubicación de este vehículo con sus datos ya llenos: solo se carga el escaneo nuevo">Recubicar</button> <button class="small" data-dl="${h.id}" title="Descargar archivo .cubicaje">Descargar</button> <button class="small danger" data-del="${h.id}">Eliminar</button></td></tr>`;
     }).join('') || `<tr><td colspan="15" style="color:var(--muted);padding:18px">${all.length ? 'Sin resultados para la búsqueda o los filtros.' : 'Aún no hay cubicaciones guardadas.'}</td></tr>`;
     $('histBody').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openRecord(b.dataset.open));
+    $('histBody').querySelectorAll('[data-recub]').forEach(b => b.onclick = () => recubicar(b.dataset.recub));
     $('histBody').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const h = all.find(x => x.id === b.dataset.del);
       if (!confirm(`¿Eliminar definitivamente la cubicación de ${h.form.placa} (${fmtDate(h.form.fecha || h.createdAt)})? No se puede deshacer.`)) return;
@@ -1090,7 +1108,7 @@
       'volco1_a_ras_m3', 'volco1_final_m3', 'volco2_a_ras_m3', 'volco2_final_m3',
       'largo_manual_m', 'ancho_manual_m', 'alto_manual_m', 'volumen_util_manual_m3', 'volumen_muerto_m3', 'largo2_manual_m', 'ancho2_manual_m', 'alto2_manual_m', 'volumen2_util_manual_m3', 'volumen2_muerto_m3', 'dif_%', 'var_vs_anterior_%',
       'largo_lidar_m', 'ancho_lidar_m', 'prof_media_m', 'tope_llenado', 'material', 'densidad_t_m3', 'peso_estimado_t', 'carga_maxima_t',
-      'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones'];
+      'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones', 'recubicaje_n'];
     const n3 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(3).replace('.', ',');
     const n1 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(1).replace('.', ',');
     const E = enrich(h);
@@ -1101,7 +1119,7 @@
         n3(us[0].volume), n3(us[0].finalVolume), n3(us[1] && us[1].volume), n3(us[1] && us[1].finalVolume),
         n3(f.largo), n3(f.ancho), n3(f.alto), n3(f.volManual), n3(f.volMuerto), n3(f.largo2), n3(f.ancho2), n3(f.alto2), n3(f.volManual2), n3(f.volMuerto2), n1(x.diff), n1(x.prevDiff),
         n3(e.length), n3(e.width), n3(e.depth), topeCsv(e), f.material, n3(f.densidad), f.densidad ? n3(fin * f.densidad) : '', n3(f.cargaMax),
-        e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs];
+        e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs, x.n - 1];
     });
     return [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   }
@@ -1216,9 +1234,11 @@
       if (cfg.zoom) v.state.dist *= cfg.zoom;      // < 1 acerca la cámara: el modelo llena el cuadro del reporte
       Object.assign(v.opt, cfg.opt || {});
       if (cfg.showDead != null) v.showDead = cfg.showDead;
+      if (cfg.topBold) { v.topBold = true; v._buildTop(); }      // tope de llenado bien marcado para el papel
       if (cfg.drop != null) v._buildFill(cfg.drop);
       return v.snapshot(maxW);
     } finally {
+      if (v.topBold) { v.topBold = false; v._buildTop(); }
       v.bg = null; Object.assign(v.state, st); v.state.target = st.target.slice(); Object.assign(v.opt, op); v.showDead = sd;
       v._buildFill(drop); v.draw();
     }
@@ -1233,12 +1253,13 @@
     const fullDrop = F.pct >= 99.95 ? 0 : F.toRim;
     // 1) volco solo (nube, color real) · 2) volco con el llenado asignado · 3) golpes y deformaciones
     if (viewer) viewer.setTop(null);      // en el reporte, el tope con el que se cubicó (no uno a medio editar)
-    const imgVolco = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', opt: { points: true, fill: false, colorMode: 0, size: 2 } }, 900);
-    const imgFill = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', opt: { points: true, fill: true, colorMode: 0, fillAlpha: 1 }, drop: fullDrop }, 900);
+    const imgVolco = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', topBold: true, opt: { points: true, fill: false, top: true, colorMode: 0, size: 2 } }, 900);
+    const imgFill = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', topBold: true, opt: { points: true, fill: true, top: true, colorMode: 0, fillAlpha: 1 }, drop: fullDrop }, 900);
     const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, zoom: 0.88, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
     G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(true);
     const png = id => $(id).toDataURL('image/png');
     const custom = u.opts.planeMode === 'custom', imgTope = custom ? png('cvTope') : '';
+    const topeNota = `<div class="rp-note">Lámina y contorno azul: tope máximo de llenado${custom ? ' <b>delimitado a mano</b>' : ''}.</div>`;
     T.draw();
     const D = Visor3D.deadShapeOf(u), m = manualOf(f, i), d = m ? (s.volume - m) / m * 100 : null;
     const af = aforoRows(i, 0.10), half = Math.ceil(af.length / 2);
@@ -1253,8 +1274,8 @@
           ${tr('Medición manual (flexómetro)', m ? fmt(m) + ' m³ · diferencia ' + sgnPct(d) : '—')}
           ${tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}
           ${tr('Tope de llenado', criterio(u.opts))}</table></div>` : ''}
-        <div class="rp-box"><h3>Modelo 3D del volco (nube de puntos LiDAR)</h3>${imgVolco ? `<img class="rp-img" src="${imgVolco}">` : '—'}</div>
-        <div class="rp-box"><h3>Modelo 3D con llenado asignado (${fmt(F.pct, 0)} % · ${fmt(F.volume)} m³)</h3>${imgFill ? `<img class="rp-img" src="${imgFill}">` : '—'}</div>
+        <div class="rp-box"><h3>Modelo 3D del volco (nube de puntos LiDAR)</h3>${imgVolco ? `<img class="rp-img" src="${imgVolco}">${topeNota}` : '—'}</div>
+        <div class="rp-box"><h3>Modelo 3D con llenado asignado (${fmt(F.pct, 0)} % · ${fmt(F.volume)} m³)</h3>${imgFill ? `<img class="rp-img" src="${imgFill}">${topeNota}` : '—'}</div>
         <div class="rp-box rp-full ${tm ? '' : 'rp-break'}"><h3>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo · rayado = volumen muerto)</h3><img class="rp-img rp-w" src="${png('cvPlan')}"></div>
         <div class="rp-box"><h3>Corte longitudinal (centro): compuerta → frente</h3><img class="rp-img rp-w" src="${png('cvLong')}"></div>
         <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
@@ -1281,8 +1302,13 @@
           <div class="rp-two">${afTbl(af.slice(0, half))}${afTbl(af.slice(half))}</div></div>
       </div>`;
   }
+  /** Nombre del informe: añomesdía_PLACA_medicion Lidar (el navegador lo propone al guardar como PDF) */
+  const pdfName = f => `${String(f.fecha || today()).slice(0, 10).replace(/-/g, '')}_${normPlaca(f.placa) || 'SINPLACA'}_medicion Lidar`;
+  const APP_TITLE = document.title;
+  window.addEventListener('afterprint', () => { document.title = APP_TITLE; });
   $('btnPrint').addEventListener('click', async () => {
     if (!S.rec || !await buildReport(true)) return;
+    document.title = pdfName(S.rec.form);      // Chrome/Edge usan el título de la página como nombre del PDF
     setTimeout(() => window.print(), 150);
   });
   /** logo como data URL (para que el informe guardado en la carpeta lo lleve incluido) */
@@ -1313,7 +1339,7 @@
     drawTrain(); const imgTrain = tm ? $('cvTrain').toDataURL('image/png') : '';
     selectUnit(keep); cuts.open = wasOpen; tb.open = tbOpen;
     const F = us[0].fill, cfg = S.cfg, logo = await logoData() || 'logo-ccsn.png', fotos = rec.photos || [];
-    $('report').innerHTML = formatoOficial(f, firmas, logo, tm) + `
+    $('report').innerHTML = (cfg.rpFormato ? formatoOficial(f, firmas, logo, tm) : '') + `
       <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>Reporte de cubicación · ${esc(claseName(f, S.tipo))} · LiDAR</h1>
         <div>${esc([cfg.org, cfg.proyecto].filter(Boolean).join(' · '))}</div></div><div class="rp-date">Fecha: ${fmtDate(f.fecha)}${v.state !== 'none' ? '<br>Vigente hasta: ' + v.exp.toLocaleDateString('es-CO') : ''}<br>Escaneo: ${esc(us.map(u => u.scan.name).filter((x, i, a) => a.indexOf(x) === i).join(' + '))}<br>${rec.scan.date ? new Date(rec.scan.date).toLocaleString('es-CO') : ''}</div></div>
       <div class="rp-grid">
@@ -1360,7 +1386,7 @@
   async function informeHtml() {
     let css = ''; try { css = await (await fetch('estilos.css')).text(); } catch (e) { }
     css = css.replace(/@media print\s*\{/g, '@media all {');      // los estilos del reporte valen también en pantalla
-    const f = S.rec.form, titulo = `Informe de cubicación ${f.placa || ''} ${f.fecha || ''}`.trim();
+    const f = S.rec.form, titulo = pdfName(f);
     return new Blob([`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(titulo)}</title><style>${css}</style>
 <style>@media screen { body { background: #e7ebe9; margin: 0; } #report { background: #fff; max-width: 200mm; margin: 14px auto; padding: 12mm; box-shadow: 0 2px 14px rgba(0,0,0,.18); }

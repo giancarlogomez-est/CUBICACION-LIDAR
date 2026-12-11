@@ -41,10 +41,11 @@ Aplicativo local (sin instalación ni internet). Abrir `index.html` con doble cl
 6. **Guardar cubicación** → queda en **Historial y control**. **Imprimir reporte / PDF** genera el reporte
    con logo, datos, 3D, cortes, aforo, fotos, estado y las firmas sobre su línea (en tractomula, una
    sección por volco).
-   - **La primera hoja es el formato oficial de medición manual** (*Cubicaje volquetas*, código y revisión
-     en Configuración), lleno con empresa, fecha, conductor, placa, volumen útil, observaciones, nombres y
-     firmas, y con los esquemas del volco y del cajón del pistón dibujados como a mano sobre la cuadrícula.
-     El reporte LiDAR va después, como anexo.
+   - Al guardar como PDF el nombre propuesto es `añomesdía_PLACA_medicion Lidar` (por ejemplo
+     `20261211_TFT874_medicion Lidar`), con la fecha de la cubicación.
+   - Los modelos 3D del informe muestran en azul el **tope máximo de llenado** (también el delimitado a mano).
+   - El **formato oficial de medición manual** (*Cubicaje volquetas*) ya no sale como primera hoja. Si se
+     necesita, se activa en *Configuración → Formato oficial → Incluir el formato oficial como primera hoja*.
    - **Carpeta de respaldo** (PC con Edge o Chrome): configurarla una vez en *Historial y control* (por ejemplo
      `OneDrive - OHLAGROUP\002 ACCESOS NORTE\008 CUBICACIÓN DE VOLQUETAS`). Al guardar se crea
      **una carpeta por placa** con el **informe** (`…_informe.html`, se abre y se imprime o guarda en PDF),
@@ -78,6 +79,10 @@ por ejemplo `C:\Escaneos\TJY132-2026-Nov-26-archive`, y cárgala desde ahí. El 
 respaldo sí pueden quedarse en OneDrive.
 
 ## Historial y control
+- **Recubicar** (en cada fila): empieza una cubicación nueva del mismo vehículo con sus datos ya llenos
+  (tipo, placa, empresa, conductor, material); solo se carga el escaneo nuevo. Al guardar queda como otra
+  cubicación de la placa, marcada *Recubicaje n.º …*, con su variación frente a la anterior. La cubicación
+  anterior no se modifica.
 - Buscar por placa, empresa, conductor o C.C.; filtrar por tipo, estado y vigencia; "solo la última por placa".
 - Clic en el título de una columna para ordenar.
 - **vs. anterior**: variación de la capacidad a ras frente a la cubicación anterior de la misma placa

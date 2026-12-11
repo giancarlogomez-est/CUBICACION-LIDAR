@@ -192,9 +192,10 @@
     const kinks = (nodes || applied || []).map(n => n[0] + G.lMin).filter(l => l > G.lTail + 0.02 && l < G.lFront - 0.02);
     const ls = []; for (let l = G.lTail; l < G.lFront - 0.05; l += 0.1) ls.push(l);
     ls.push(G.lFront, ...kinks); ls.sort((a, b) => a - b);
-    const cs = nodes ? [0.30, 0.85, 0.40, 0.26] : [0.25, 0.60, 1.0, 0.20], lc = nodes ? [0.35, 0.95, 0.45, 1] : [0.35, 0.68, 1.0, 1];
+    const bold = !!this.topBold;      // capturas del informe: lámina más marcada y contorno grueso y oscuro (fondo blanco)
+    const cs = nodes ? [0.30, 0.85, 0.40, 0.26] : bold ? [0.10, 0.42, 0.95, 0.34] : [0.25, 0.60, 1.0, 0.20], lc = nodes ? [0.35, 0.95, 0.45, 1] : bold ? [0.03, 0.25, 0.80, 1] : [0.35, 0.68, 1.0, 1];
     // las líneas WebGL miden 1 px: se repiten a ±8 mm de altura para que el contorno se vea grueso
-    const line = (a, b) => { for (const dh of [-0.008, 0, 0.008]) { LN.push(a[0], a[1] + dh, a[2], b[0], b[1] + dh, b[2]); LC.push(...lc, ...lc); } };
+    const line = (a, b) => { for (const dh of (bold ? [-0.024, -0.016, -0.008, 0, 0.008, 0.016, 0.024] : [-0.008, 0, 0.008])) { LN.push(a[0], a[1] + dh, a[2], b[0], b[1] + dh, b[2]); LC.push(...lc, ...lc); } };
     const st = ls.map(l => { const a = wl(l), b = wr(l); return [[l, topAt(l, a + g.cs), a], [l, topAt(l, b - g.cs), b]]; });
     st.forEach((s, i) => {
       if (i) { const q = st[i - 1]; for (const v of [q[0], s[0], s[1], q[0], s[1], q[1]]) { P.push(...v); C.push(...cs); } line(q[0], s[0]); line(q[1], s[1]); }
