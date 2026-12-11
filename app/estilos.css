@@ -161,6 +161,7 @@ table.bd .sub { display: block; color: var(--muted); font-size: 12px; font-weigh
 .topetbl td { padding: 2px 10px 2px 0; }
 .topetbl input { width: 92px; padding: 4px 6px; font: inherit; border: 1px solid #c9d1cc; border-radius: 6px; text-align: right; }
 .topeact { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; font-size: 13px; color: var(--muted); }
+.rp-aviso { border: 1px solid #e0a13a; background: #fff6e6; border-radius: 4px; padding: 4px 7px; margin-top: 6px; }
 .rp-note { font-size: 11px; color: #444; margin-top: 4px; }
 .cuts canvas, #cvCond { width: 100%; background: #fbfcfb; border: 1px solid var(--line); border-radius: 8px; display: block; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

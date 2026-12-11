@@ -803,6 +803,8 @@
     rows.push(`<tr class="total"><td>Volumen real (a ras)</td><td>${fmt(v)} m³</td></tr>`);
     $('bdTable').innerHTML = rows.join('');
   }
+  /** Aviso de un volco recalculado desde el historial con la nube guardada (pantalla e informe) */
+  const recalcTxt = (u, tag) => `${tag ? tag + 'recalculado' : 'Recalculado'} desde el historial con la nube guardada en el registro (${u.recalc.n.toLocaleString('es-CO')} de ${u.recalc.de.toLocaleString('es-CO')} puntos). La capacidad puede variar hasta cerca de 1 % frente al escaneo completo.`;
   /** Avisos de calidad de un volco: valores fuera de lo normal indican un escaneo incompleto */
   function unitWarns(u, i) {
     const s = u.summary, warns = [], out = (v, a, b) => !(v >= a && v <= b), tm = isTM(), tag = tm ? UNAME[i] + ': ' : '';
@@ -814,7 +816,7 @@
     if (out(s.volume, 4, 40)) warns.push(`${tag}volumen fuera del rango esperado para un volco (${fmt(s.volume)} m³).`);
     if (Math.abs(s.pitchDeg) > 8 || Math.abs(s.rollDeg) > 8) warns.push(`${tag}el vehículo está muy inclinado; ubícalo en terreno más plano.`);
     if (s.removedPoints > 0.25 * s.points) warns.push(`${tag}más del 25 % de los puntos quedó fuera del volco: el escaneo incluye mucho entorno. Escanea solo el interior.`);
-    if (u.recalc) warns.push(`${tag ? tag + 'recalculado' : 'Recalculado'} desde el historial con la nube guardada en el registro (${u.recalc.n.toLocaleString('es-CO')} de ${u.recalc.de.toLocaleString('es-CO')} puntos). La capacidad puede variar hasta cerca de 1 % frente al escaneo completo; para el valor definitivo carga de nuevo el escaneo.`);
+    if (u.recalc) warns.push(recalcTxt(u, tag) + ' Para el valor definitivo carga de nuevo el escaneo.');
     if (u.opts.planeMode === 'custom') warns.push(`${tag ? tag + 'la' : 'La'} capacidad se calculó con un tope de llenado personalizado (dibujado por quien cubicó), no con el borde detectado automáticamente.`);
     if (!tm && !(s.breakdown.dead < 0)) warns.push('No se detectó cajón del pistón. Si la volqueta lo tiene, verifica que el escaneo cubra bien el frente; si no lo tiene, ignora este aviso.');
     const m = manualOf(S.rec.form, i);
@@ -1383,7 +1385,8 @@
           tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d)) +
           tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`) +
           tr('Tope de llenado', criterio(us[0].opts))}
-          ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table></div>
+          ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table>
+          ${us.map((u, i) => u.recalc ? `<div class="rp-note rp-aviso">⚠ ${esc(recalcTxt(u, tm ? UNAME[i] + ': ' : ''))}</div>` : '').join('')}</div>
         ${tm ? `<div class="rp-box rp-full"><h3>Esquema del tráiler y llenado asignado</h3><img class="rp-img rp-w" src="${imgTrain}"></div>` : ''}
       </div>
       ${parts.join('')}
