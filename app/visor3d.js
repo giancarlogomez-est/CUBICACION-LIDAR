@@ -77,7 +77,7 @@
     this.pPts = compile(gl, VS_PTS, FS_PTS);
     this.pMesh = compile(gl, VS_MESH, FS_MESH);
     this.state = { yaw: -0.9, pitch: 0.55, dist: 9, target: [0, 0.6, 0], ortho: false };
-    this.opt = { points: true, fill: true, colorMode: 0, size: 2, fillAlpha: 1 };
+    this.opt = { points: true, fill: true, top: true, colorMode: 0, size: 2, fillAlpha: 1 };
     this.nPts = 0; this.nTri = 0; this.nLines = 0; this.drop = 0;
     this._bindInput();
     new ResizeObserver(() => this.draw()).observe(canvas);
@@ -92,6 +92,7 @@
     this.bufDev = this._buf(this.bufDev, rec.view.dev);
     this.nPts = rec.view.n;
     this._buildFill(0);
+    this.topNodes = null; this._buildTop();
     const G = rec.geom;
     this.box = { l0: G.lTail, l1: G.lFront, w0: G.wMin, w1: G.wMax, h: rec.summary.depthCenter };
     this.home();
@@ -171,6 +172,38 @@
     this.nLines = LN.length / 3;
   };
 
+  /** Tope máximo de llenado en edición: nodes = [[d, h], …] (vista previa, verde) o null (tope aplicado, azul) */
+  Viewer.prototype.setTop = function (nodes) {
+    if (!this.rec) return;
+    const key = nodes && nodes.length ? JSON.stringify(nodes) : '';
+    if (key === this._topKey && this._topRec === this.rec) return;
+    this.topNodes = key ? nodes.map(n => [n[0], n[1]]) : null; this._buildTop(); this.draw();
+  };
+  // Superficie del tope de llenado: lámina translúcida de pared a pared con su contorno, y una
+  // línea transversal en cada quiebre del tope personalizado
+  Viewer.prototype._buildTop = function () {
+    const rec = this.rec, g = rec.grid, G = rec.geom, nodes = this.topNodes, P = [], C = [], LN = [], LC = [];
+    this._topKey = nodes ? JSON.stringify(nodes) : ''; this._topRec = rec;
+    const applied = !nodes && rec.opts && rec.opts.planeMode === 'custom' && rec.opts.topNodes ? rec.opts.topNodes : null;
+    const cl = (v, n) => Math.max(0, Math.min(n - 1, v));
+    const topAt = nodes ? l => Cubicaje.topProfile(nodes, l - G.lMin)
+      : (l, w) => g.fillTop[cl(Math.floor((l - g.gl0) / g.cs), g.NL) * g.NW + cl(Math.floor((w - g.gw0) / g.cs), g.NW)];
+    const wl = l => G.leftLine[0] + G.leftLine[1] * l, wr = l => G.rightLine[0] + G.rightLine[1] * l;
+    const kinks = (nodes || applied || []).map(n => n[0] + G.lMin).filter(l => l > G.lTail + 0.02 && l < G.lFront - 0.02);
+    const ls = []; for (let l = G.lTail; l < G.lFront - 0.05; l += 0.1) ls.push(l);
+    ls.push(G.lFront, ...kinks); ls.sort((a, b) => a - b);
+    const cs = nodes ? [0.30, 0.85, 0.40, 0.26] : [0.25, 0.60, 1.0, 0.20], lc = nodes ? [0.35, 0.95, 0.45, 1] : [0.35, 0.68, 1.0, 1];
+    // las líneas WebGL miden 1 px: se repiten a ±8 mm de altura para que el contorno se vea grueso
+    const line = (a, b) => { for (const dh of [-0.008, 0, 0.008]) { LN.push(a[0], a[1] + dh, a[2], b[0], b[1] + dh, b[2]); LC.push(...lc, ...lc); } };
+    const st = ls.map(l => { const a = wl(l), b = wr(l); return [[l, topAt(l, a + g.cs), a], [l, topAt(l, b - g.cs), b]]; });
+    st.forEach((s, i) => {
+      if (i) { const q = st[i - 1]; for (const v of [q[0], s[0], s[1], q[0], s[1], q[1]]) { P.push(...v); C.push(...cs); } line(q[0], s[0]); line(q[1], s[1]); }
+      if (!i || i === st.length - 1 || kinks.includes(ls[i])) line(s[0], s[1]);
+    });
+    this.bufTopP = this._buf(this.bufTopP, new Float32Array(P)); this.bufTopC = this._buf(this.bufTopC, new Float32Array(C)); this.nTop = P.length / 3;
+    this.bufTopLP = this._buf(this.bufTopLP, new Float32Array(LN)); this.bufTopLC = this._buf(this.bufTopLC, new Float32Array(LC)); this.nTopL = LN.length / 3;
+  };
+
   Viewer.prototype.home = function () {
     const b = this.box; if (!b) return;
     this.state.target = [(b.l0 + b.l1) / 2, b.h * 0.45, (b.w0 + b.w1) / 2];
@@ -240,6 +273,19 @@
         gl.enable(gl.DEPTH_TEST);
       }
       gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+    // tope máximo de llenado: lámina translúcida y contorno siempre visible
+    if (this.opt.top && this.nTop) {
+      const p = this.pMesh; gl.useProgram(p);
+      gl.uniformMatrix4fv(gl.getUniformLocation(p, 'm'), false, new Float32Array(mvp));
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.uniform1f(gl.getUniformLocation(p, 'a'), 1);
+      this._attr(p, 'p', this.bufTopP, 3, gl.FLOAT, false); this._attr(p, 'c', this.bufTopC, 4, gl.FLOAT, false);
+      gl.drawArrays(gl.TRIANGLES, 0, this.nTop);
+      gl.disable(gl.DEPTH_TEST);
+      this._attr(p, 'p', this.bufTopLP, 3, gl.FLOAT, false); this._attr(p, 'c', this.bufTopLC, 4, gl.FLOAT, false);
+      gl.drawArrays(gl.LINES, 0, this.nTopL);
+      gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
     }
     // posición en pantalla de la etiqueta del volumen muerto
     if (this.onLabel) {

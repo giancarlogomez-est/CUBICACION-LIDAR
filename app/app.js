@@ -684,7 +684,7 @@
   let viewerCond = null;
   try {
     viewerCond = new Visor3D($('cvCond3d'));
-    Object.assign(viewerCond.opt, { points: true, fill: false, colorMode: 2, size: 2.5 });
+    Object.assign(viewerCond.opt, { points: true, fill: false, top: false, colorMode: 2, size: 2.5 });
     viewerCond.showDead = false;
   } catch (e) { console.error(e); }
   $('segView2').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
@@ -692,9 +692,9 @@
     b.dataset.view === 'home' ? viewerCond.home() : viewerCond.preset(b.dataset.view);
   }));
   $('vSize2').addEventListener('input', () => { if (viewerCond) { viewerCond.opt.size = +$('vSize2').value; viewerCond.draw(); } });
-  ['tPts', 'tFill'].forEach(id => $(id).addEventListener('click', () => {
+  ['tPts', 'tFill', 'tTop'].forEach(id => $(id).addEventListener('click', () => {
     $(id).classList.toggle('active'); if (!viewer) return;
-    viewer.opt.points = $('tPts').classList.contains('active'); viewer.opt.fill = $('tFill').classList.contains('active'); viewer.draw();
+    viewer.opt.points = $('tPts').classList.contains('active'); viewer.opt.fill = $('tFill').classList.contains('active'); viewer.opt.top = $('tTop').classList.contains('active'); viewer.draw();
   }));
   ['vSize', 'vAlpha'].forEach(id => $(id).addEventListener('input', () => {
     if (!viewer) return; viewer.opt.size = +$('vSize').value; viewer.opt.fillAlpha = +$('vAlpha').value; viewer.draw();
@@ -706,6 +706,7 @@
   const T = TopeEditor({ $, fmt, setupCanvas: G.setupCanvas, unit: cur,
     canEdit: () => S.slots.filter(Boolean).length >= need(),
     limitTail: () => $('optTail').checked,
+    preview: nodes => { if (viewer && viewer.rec === cur()) viewer.setTop(nodes); },
     apply: async nodes => {
       S.tops[S.ui] = nodes;
       if (nodes) $('optPlane').value = 'custom'; else if (!S.tops.some(Boolean)) $('optPlane').value = 'rim';
@@ -1231,6 +1232,7 @@
     const u = cur(), s = u.summary, b = s.breakdown, c = u.condition, F = u.fill, tm = isTM();
     const fullDrop = F.pct >= 99.95 ? 0 : F.toRim;
     // 1) volco solo (nube, color real) · 2) volco con el llenado asignado · 3) golpes y deformaciones
+    if (viewer) viewer.setTop(null);      // en el reporte, el tope con el que se cubicó (no uno a medio editar)
     const imgVolco = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', opt: { points: true, fill: false, colorMode: 0, size: 2 } }, 900);
     const imgFill = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', opt: { points: true, fill: true, colorMode: 0, fillAlpha: 1 }, drop: fullDrop }, 900);
     const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, zoom: 0.88, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);

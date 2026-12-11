@@ -88,7 +88,8 @@ respaldo sí pueden quedarse en OneDrive.
 ## Modelo 3D
 - Arrastrar = girar · clic derecho o Shift + arrastrar = mover · rueda = zoom. En pantalla táctil: un dedo
   gira, dos dedos acercan y mueven.
-- Vistas: 3D, Planta, Lateral, Compuerta, Frente. Nube / Material se encienden y apagan.
+- Vistas: 3D, Planta, Lateral, Compuerta, Frente. Nube / Material / Tope se encienden y apagan.
+- La lámina azul es el **tope máximo de llenado**; mientras lo editas se ve en verde el tope nuevo.
 - Colores: Real o Altura. Los golpes tienen su propio visor 3D en "Estado del volco".
 - El bloque rojo es el **volumen muerto** (cajón del pistón): no se cuenta ni se llena.
 - Los puntos fuera del volco se eliminan automáticamente.
