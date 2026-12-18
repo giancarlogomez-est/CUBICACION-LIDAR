@@ -159,8 +159,22 @@ if (scans.length >= 2) {
     const sucio = Cubicaje.analyze(c2), dd = G.lMin - sucio.geom.lMin, dw = wc - sucio.geom.wcc;
     const m3 = Cubicaje.analyze(c2, { zones: [{ t: 'mat', p: sq(1.9 + dd, 2.7 + dd, -0.4 + dw, 0.4 + dw).map(q => [q[0], q[1], 0.9, 1.1]) }] });
     const a = m3.adjust[0];
-    check('material pegado con alturas: quita solo el bloque entre las dos alturas y el piso no cambia (±0,02 m³)', Math.abs(m3.volume - r.volume) < 0.02 && m3.matPoints >= ex.length / 3 && m3.matPoints < ex.length / 3 + 500
-      && m3.removedManual === 0 && a.kind === 'mat' && Math.abs(a.dv - (m3.volume - sucio.volume)) < 1e-6, `${f3(m3.volume)} · ${m3.matPoints} puntos · ajuste ${f3(a.dv)}`);
+    check('material pegado con alturas: quitar un bloque flotante no cambia el piso (±0,02 m³)', Math.abs(m3.volume - r.volume) < 0.02 && m3.matPoints > 0 && m3.removedManual === 0 && a.kind === 'mat' && a.dv >= 0, `${f3(m3.volume)} · ${m3.matPoints} puntos · ajuste ${f3(a.dv)}`);
+    // quitar material nunca resta: sólidos pegados a la pared y en la esquina piso-pared, donde no hay material
+    const lm = (G.lTail + G.lFront) / 2, wl = G.leftLine[0] + G.leftLine[1] * lm - G.wcc, dq = lm - G.lMin, bx = (p, lo, hi) => ({ t: 'mat', p: p.map(q => [q[0], q[1], lo, hi]) });
+    for (const [nm, z] of [['pared', bx(sq(dq - 0.5, dq + 0.5, wl - 0.05, wl + 0.4), 0.3, 0.8)], ['esquina piso-pared', bx(sq(dq - 0.5, dq + 0.5, wl - 0.05, wl + 0.5), 0, 0.6)]]) {
+      const x = Cubicaje.analyze(cloud, { zones: [z] });
+      check(`material pegado con alturas junto a la ${nm}: nunca resta capacidad`, x.volume >= r.volume - 1e-6 && x.adjust[0].dv >= 0 && Math.abs(x.volume - r.volume - x.adjust[0].dv) < 0.01, `${f3(x.volume)} (${x.adjust[0].dv >= 0 ? '+' : ''}${f3(x.adjust[0].dv)})`);
+    }
+    // montón sobre el piso: 1 × 1 m del piso sube 0,25 m; al quitarlo con el sólido vuelve la capacidad
+    const x2 = new Float32Array(cloud.xyz);
+    for (let i = 0; i < cloud.count; i++) {
+      const v = [0, 1, 2].map(j => x2[3 * i + j] - f.p0[j]), l = v[0] * f.dirL[0] + v[1] * f.dirL[1] + v[2] * f.dirL[2], w = v[0] * f.dirW[0] + v[1] * f.dirW[1] + v[2] * f.dirW[2], h = v[0] * f.nUp[0] + v[1] * f.nUp[1] + v[2] * f.nUp[2];
+      if (l - G.lMin > 2 && l - G.lMin < 3 && w - wc > -0.5 && w - wc < 0.5 && h < 0.15) for (let j = 0; j < 3; j++) x2[3 * i + j] += 0.25 * f.nUp[j];
+    }
+    const c3 = { xyz: x2, rgb: cloud.rgb, count: cloud.count }, monton = Cubicaje.analyze(c3), sinM = Cubicaje.analyze(c3, { zones: [bx(sq(1.95, 3.05, -0.55, 0.55), 0.1, 0.5)] });
+    check('material pegado con alturas: un montón de 0,25 m sobre 1 m² suma ≈ 0,25 m³ al quitarlo', monton.volume < r.volume - 0.2 && Math.abs(sinM.volume - r.volume) < 0.03 && Math.abs(sinM.adjust[0].dv - (sinM.volume - monton.volume)) < 0.01,
+      `con montón ${f3(monton.volume)} · sin él ${f3(sinM.volume)} · ajuste +${f3(sinM.adjust[0].dv)}`);
   }
   const sw = Cubicaje.analyze(cloud, { swapEnds: true });
   check('frente y compuerta a mano: se invierten los extremos y se informa el cambio', sw.opts.swapEnds === true && Math.abs(sw.length - r.length) < 0.05 && Math.abs(sw.frontTop - r.tailTop) < 0.05

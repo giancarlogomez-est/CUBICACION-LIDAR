@@ -334,11 +334,8 @@
 
     // --- 4b. Limpieza manual: los puntos dentro de las zonas 'del' (planta + rango de altura) se sacan del cálculo.
     //         Se mandan lejos a lo largo, así ninguna etapa siguiente los toma (ni la vista guardada en el registro).
-    // También el material pegado con alturas (cada esquina con altura inferior y superior: un sólido de 8 puntos):
-    // solo se quitan los puntos dentro de ese sólido; lo escaneado por debajo o por encima sigue contando.
-    const delZones = cleanZones(opts.zones).filter(z => z.t === 'del' || z.box).map(z => {
-      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), pl = k => zonePlane({ p: z.p.map(q => [q[0], q[1], q[k]]) });
-      if (z.box) return { z, mat: true, lo: pl(2), hi: pl(3), d0: Math.min(...ds), d1: Math.max(...ds), w0: Math.min(...ws), w1: Math.max(...ws) };
+    const delZones = cleanZones(opts.zones).filter(z => z.t === 'del').map(z => {
+      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]);
       return { z, lo: () => z.h0, hi: () => z.h1, d0: Math.min(...ds), d1: Math.max(...ds), w0: Math.min(...ws), w1: Math.max(...ws) };
     });
     let removedManual = 0, matPoints = 0;
@@ -346,7 +343,7 @@
       const d = L[i] - lMin, w = W[i] - wcc, h = H[i];
       for (const b of delZones) {
         if (d < b.d0 || d > b.d1 || w < b.w0 || w > b.w1 || !inPoly(b.z.p, d, w) || h < b.lo(d, w) || h > b.hi(d, w)) continue;
-        L[i] = 1e6; if (b.mat) matPoints++; else removedManual++; break;
+        L[i] = 1e6; removedManual++; break;
       }
     }
 
@@ -503,14 +500,27 @@
     // Zonas dibujadas en planta: bit 1 = material pegado, bit 2 = tope propio de la zona
     const added = new Uint8Array(NC); let restoredPoints = 0, restoredArea = 0;      // celdas devueltas a mano (zonas 'keep')
     const zone = new Uint8Array(NC), zTop = new Float32Array(NC).fill(Infinity), zDead = new Float32Array(NC); let anyMat = false;
+    // Material pegado con alturas (bit 16): en cada celda no cuentan los puntos entre la cara inferior y la superior del sólido.
+    // Solo afecta al fondo de esas celdas: paredes, borde y contorno se detectan con todos los puntos, y el fondo
+    // nunca queda por encima del escaneado, así que quitar material solo puede sumar capacidad.
+    const anyBox = zones.some(z => z.box), zLo = anyBox ? new Float32Array(NC).fill(Infinity) : null, zHi = anyBox ? new Float32Array(NC).fill(-Infinity) : null;
+    const rawBox = anyBox ? new Float32Array(NC).fill(NaN) : null;
+    const lowLayer = v => {      // misma regla del fondo: capa densa más baja; si no hay, grupo más bajo desde el percentil 3
+      const need = Math.max(4, Math.ceil(0.15 * v.length));
+      for (let s = 0, j = 0; s + need <= v.length; s++) { if (j < s) j = s; while (j < v.length && v[j] <= v[s] + 0.03) j++; if (j - s >= need) return v[s + ((j - s) >> 1)]; }
+      const v0 = v[Math.floor(0.03 * (v.length - 1))]; let e = 0; while (e < v.length && v[e] <= v0 + 0.05) e++;
+      return v[Math.floor((e - 1) / 2)];
+    };
     for (const z of zones) {
-      if (z.t === 'del' || z.t === 'lim' || z.box) continue;      // limpieza de puntos: ya se aplicó en 4b · contorno: ya se aplicó en 8
+      if (z.t === 'del' || z.t === 'lim') continue;      // limpieza de puntos: ya se aplicó en 4b · contorno: ya se aplicó en 8
       const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), plane = z.t === 'dead' ? zonePlane(z) : null;
+      const bx = z.box ? [2, 3].map(k => zonePlane({ p: z.p.map(q => [q[0], q[1], q[k]]) })) : null;
       const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
       const iw0 = Math.max(0, Math.floor((Math.min(...ws) + wcc - gw0) / cs)), iw1 = Math.min(NW - 1, Math.ceil((Math.max(...ws) + wcc - gw0) / cs));
       for (let il = il0; il <= il1; il++) for (let iw = iw0; iw <= iw1; iw++) {
         if (!inPoly(z.p, gl0 + (il + 0.5) * cs - lMin, gw0 + (iw + 0.5) * cs - wcc)) continue;
         const c = il * NW + iw;
+        if (bx) { const dd = gl0 + (il + 0.5) * cs - lMin, ww = gw0 + (iw + 0.5) * cs - wcc; zone[c] |= 16; zLo[c] = Math.min(zLo[c], bx[0](dd, ww)); zHi[c] = Math.max(zHi[c], bx[1](dd, ww)); continue; }
         if (plane) { zone[c] |= 4; zDead[c] = Math.max(zDead[c], plane(gl0 + (il + 0.5) * cs - lMin, gw0 + (iw + 0.5) * cs - wcc)); }
         else if (z.t === 'top') { zone[c] |= 2; zTop[c] = Math.min(zTop[c], z.h); } else if (z.t === 'keep') zone[c] |= 8; else { zone[c] |= 1; anyMat = true; }
       }
@@ -523,7 +533,13 @@
       if (extra && (!(zone[c] & 8) || b - a < 3)) continue;      // solo vuelve lo que tiene puntos escaneados
       mask[c] = 1; maskN++;
       if (b - a < 3) { if (!(zone[c] & 1)) holeN++; continue; }
-      const v = hs.subarray(a, b).sort();
+      let v = hs.subarray(a, b).sort();
+      if (zone[c] & 16) {      // material pegado con alturas: el fondo sale de lo que queda fuera del sólido
+        if (!extra) rawBox[c] = lowLayer(v);
+        const lo = zLo[c], hi = zHi[c], v2 = v.filter(x => x < lo || x > hi); matPoints += v.length - v2.length;
+        if (v2.length < 3) continue;      // todo era material: el fondo se reconstruye con el de alrededor
+        v = v2;
+      }
       // Fondo = la capa DENSA más baja (≥ 15 % de los puntos en 3 cm). Así se ignoran puntos
       // sueltos espurios bajo el piso (reflejos del LiDAR). Si no hay capa densa (columna
       // bajo una pared vertical), se usa el grupo más bajo a partir del percentil 3.
@@ -544,7 +560,7 @@
         if (!(bottom[c] >= -0.10)) { mask[c] = 0; maskN--; bottom[c] = NaN; continue; }
         added[c] = 1; restoredPoints += b - a; restoredArea += cs * cs;
       }
-      if (zone[c] & 1) continue;      // material pegado: no define salientes
+      if (zone[c] & 17) continue;      // material pegado: no define salientes
       // Pared que sobresale por encima (abombamiento): hueco vacío ≥ 8 cm y luego una
       // superficie con al menos 3 puntos → el espacio útil termina en esa superficie
       for (let k = e; k < v.length - 3; k++) {
@@ -576,6 +592,12 @@
     for (const c of pending) { bottom[c] = 0; filled[c] = 1; }
     };
     diffuse();
+    let boxVol = 0, boxArea = 0; const boxDv = anyBox ? new Float32Array(NC) : null;
+    if (anyBox) for (let c = 0; c < NC; c++) if (mask[c] && (zone[c] & 16)) {
+      boxArea += cs * cs; if (isNaN(rawBox[c])) continue;
+      if (bottom[c] > rawBox[c]) bottom[c] = rawBox[c];      // nunca por encima de lo escaneado
+      boxDv[c] = Math.max(0, Math.min(rawBox[c], top[c]) - Math.min(bottom[c], top[c])); boxVol += boxDv[c] * cs * cs;
+    }
 
     // --- 9b. Volumen muerto: cajón del pistón en el frente.
     //  Se detecta como un bloque elevado sobre el piso, lejos de las paredes laterales, en el
@@ -756,13 +778,6 @@
     //         con el resto del cálculo como quedó; si dos zonas se montan, la parte común cuenta en ambas.
     const adjust = [], ovh = c => top[c] < fillTop[c] - 1e-6;
     zones.forEach((z, k) => {
-      if (z.box) {      // material pegado con alturas: se compara con el mismo cálculo sin esa zona
-        if (opts._noAdjust) return;
-        const base = analyze(cloud, Object.assign({}, opts, { _noAdjust: true, zones: zones.filter(q => q !== z) })), dvm = vol - base.volume;
-        let ar = 0; const n = z.p.length; for (let i = 0; i < n; i++) { const a = z.p[i], b = z.p[(i + 1) % n]; ar += a[0] * b[1] - b[0] * a[1]; }
-        ar = Math.abs(ar) / 2; exclVol += Math.max(0, dvm); exclArea += ar;
-        adjust.push({ kind: 'mat', zone: k, dv: dvm, area: ar }); return;
-      }
       if (z.t === 'del' || z.t === 'lim') return;
       const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), plane = z.t === 'dead' ? zonePlane(z) : null;
       const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
@@ -772,6 +787,7 @@
         const c = il * NW + iw, l = gl0 + (il + 0.5) * cs, w = gw0 + (iw + 0.5) * cs;
         if (!mask[c] || !inPoly(z.p, l - lMin, w - wcc)) continue;
         if (z.t === 'keep') { if (added[c]) { ar += A2; dv += depth[c]; } continue; }
+        if (z.box) { ar += A2; if (!dead[c]) dv += boxDv[c]; continue; }      // material con alturas: lo que dejó de ocupar
         ar += A2;
         if (z.t === 'mat') { if (!dead[c] && (zone[c] & 1) && !wasFilled[c]) dv += Math.max(0, Math.min(raw[c], top[c]) - Math.min(bottom[c], top[c])); }
         else if (z.t === 'dead') { const hd = Math.min(plane(l - lMin, w - wcc), top[c]), b0 = Math.min(preDead[c], top[c]); if (hd >= 0.005 && hd > b0) dv -= hd - b0; }
@@ -780,10 +796,10 @@
       adjust.push({ kind: z.t, zone: k, dv: dv * A2, area: ar });
     });
     const NOADJ = { _noAdjust: true };      // los cálculos de comparación no vuelven a compararse
-    if (delZones.some(b => !b.mat) && !opts._noAdjust) {
+    if (delZones.length && !opts._noAdjust) {
       // Limpieza manual de puntos: se compara con el mismo cálculo sin quitar esos puntos (todas las zonas de limpieza juntas)
       const base = analyze(cloud, Object.assign({}, opts, NOADJ, { zones: zones.filter(z => z.t !== 'del') }));
-      adjust.push({ kind: 'del', dv: vol - base.volume, n: removedManual, zones: delZones.filter(b => !b.mat).length });
+      adjust.push({ kind: 'del', dv: vol - base.volume, n: removedManual, zones: delZones.length });
     }
     if (limZ && !opts._noAdjust) {
       // Contorno puesto a mano: se compara con el mismo cálculo con el contorno detectado
@@ -830,7 +846,7 @@
       restoredPoints, restoredArea,                           // puntos y área devueltos a mano (fuera del contorno automático)
       adjust,                                                 // ajustes hechos a mano y su efecto en la capacidad
       deadManual,                                             // volumen muerto agregado con zonas marcadas a mano
-      excludedVolume: exclVol, excludedArea: exclArea,      // material pegado que se dejó de contar
+      excludedVolume: exclVol + boxVol, excludedArea: exclArea + boxArea,      // material pegado que se dejó de contar
       overhangPct: 100 * overhangN / Math.max(1, maskN),
       rimInliers: rimIn.length, rimSamples: rimL.length, rimRms: Math.sqrt(rimResid.reduce((s, v) => s + v * v, 0) / Math.max(1, rimResid.length)),
       opts, points: count,
