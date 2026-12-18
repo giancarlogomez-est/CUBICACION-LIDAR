@@ -124,9 +124,11 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
 - **＋ Quitar puntos** (limpieza a mano): marca en planta los puntos que sobran. La planta muestra también, en
   gris, lo escaneado alrededor del volco (30 cm de margen), para poder marcar lo que queda fuera. En la tabla se
   pone **de / a** qué altura se limpia (por defecto, toda) y la vista en altura pinta en morado lo que se quita.
-  Esos puntos no entran al cálculo ni quedan en el registro; el informe dice cuántos se quitaron y su efecto.
+  Esos puntos no entran al cálculo ni quedan en la nube guardada del registro.
   Las zonas de **quitar** y **devolver puntos**, una vez aplicadas, dejan de dibujarse en la planta para poder
-  marcar otra encima; siguen vigentes y en la tabla (con ✓). Un clic en su número la muestra de nuevo; × la quita.
+  marcar otra encima; siguen vigentes y aparecen en la tabla **Cambios de puntos ya aplicados**, con **Ver** (la
+  muestra de nuevo) y **Deshacer** (la quita y recalcula de una vez). La limpieza de puntos (quitar) corrige
+  errores de lectura del escaneo y **no aparece en el informe PDF**; sí queda guardada en el registro.
 - **⬚ Ajustar contorno** (hasta dónde se mide): si la app deja volco sin medir (por ejemplo, el frente quedó
   corto) o mide de más, este botón pone sobre la planta el contorno detectado como una línea a trazos. Se
   arrastran el **frente**, la **compuerta** o los **costados** (o las esquinas) hasta donde va el volco; la
