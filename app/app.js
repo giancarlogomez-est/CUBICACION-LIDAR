@@ -36,7 +36,7 @@
      tops   = tope de llenado personalizado de cada volco: [[d, h], …] o null (borde automático)
      zones  = zonas dibujadas en planta de cada volco (material pegado, límite de altura): [{ t, h, p }] o null
      saved  = el registro actual está guardado sin cambios pendientes */
-  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], tops: [null, null], zones: [null, null], saved: false, photos: [], firmas: { conductor: null, inspector: null }, curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
+  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], tops: [null, null], zones: [null, null], swap: [false, false], saved: false, photos: [], firmas: { conductor: null, inspector: null }, curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
   const isTM = () => S.tipo === 'tractomula';
   const cur = () => { if (!S.rec) return null; const us = U(S.rec); return us[Math.min(S.ui, us.length - 1)]; };
   const total = () => isTM() ? S.rec.fill : cur().fill;      // llenado del vehículo completo
@@ -48,10 +48,11 @@
     const o = { planeMode: $('optPlane').value, limitTailgate: $('optTail').checked, deadZone: $('optDead').checked, cell: parseFloat($('optCell').value) };
     if (o.planeMode === 'custom') { if (S.tops[i]) o.topNodes = S.tops[i]; else o.planeMode = 'rim'; }
     if (S.zones[i] && S.zones[i].length) o.zones = S.zones[i];
+    if (S.swap[i]) o.swapEnds = true;      // frente y compuerta elegidos a mano
     return o;
   }
   const resetTops = slot => {
-    if (slot == null) { S.tops = [null, null]; S.zones = [null, null]; } else { S.tops[slot] = null; S.zones[slot] = null; }
+    if (slot == null) { S.tops = [null, null]; S.zones = [null, null]; S.swap = [false, false]; } else { S.tops[slot] = null; S.zones[slot] = null; S.swap[slot] = false; }
     if ($('optPlane').value === 'custom' && !S.tops.some(Boolean)) $('optPlane').value = 'rim';
   };
   /** Texto del criterio de tope de un volco */
@@ -687,6 +688,7 @@
     writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice()); setFirmas(rec.firmas);
     const o = U(rec)[0].opts;
     S.tops = [0, 1].map(i => { const u = U(rec)[i]; return u && u.opts.planeMode === 'custom' && u.opts.topNodes ? u.opts.topNodes.map(n => n.slice()) : null; });
+    S.swap = [0, 1].map(i => { const u = U(rec)[i]; return !!(u && u.opts.swapEnds); });
     S.zones = [0, 1].map(i => { const u = U(rec)[i]; return u && Array.isArray(u.opts.zones) && u.opts.zones.length ? JSON.parse(JSON.stringify(u.opts.zones)) : null; });
     $('optPlane').value = S.tops.some(Boolean) ? 'custom' : (o.planeMode === 'level' ? 'level' : 'rim'); $('optTail').checked = !!o.limitTailgate; $('optDead').checked = o.deadZone !== false; $('optCell').value = String(o.cell);
     const ps = U(rec).map(u => u.fill ? u.fill.pct : 100);
@@ -752,6 +754,19 @@
   const Z = ZonasEditor({ $, fmt, setupCanvas: G.setupCanvas, unit: cur,
     canEdit: () => S.slots.filter(Boolean).length >= need(),
     apply: async zones => { S.zones[S.ui] = zones; await analyzeCurrent(); } });
+  /** Texto de la orientación del volco (quién decidió cuál extremo es el frente) */
+  const extremos = o => o.swapEnds ? 'Elegidos a mano (invertidos respecto a la detección automática)' : 'Detección automática (frente = extremo más alto)';
+  // Elegir a mano cuál extremo es el frente y cuál la compuerta: invierte lo detectado y recalcula.
+  // El tope dibujado y las zonas se miden desde la compuerta, así que dejan de valer y se quitan.
+  $('btnSwapEnds').addEventListener('click', async () => {
+    const u = cur(); if (!u) return;
+    if (S.slots.filter(Boolean).length < need()) { setStatus('Para cambiar el frente y la compuerta carga el escaneo.', 'err'); return; }
+    const hay = S.tops[S.ui] || (S.zones[S.ui] && S.zones[S.ui].length);
+    if (hay && !confirm('Al intercambiar frente y compuerta se quitan el tope dibujado a mano y las zonas de este volco, porque se miden desde la compuerta. ¿Continuar?')) return;
+    S.swap[S.ui] = !S.swap[S.ui]; S.tops[S.ui] = null; S.zones[S.ui] = null;
+    if ($('optPlane').value === 'custom' && !S.tops.some(Boolean)) $('optPlane').value = 'rim';
+    await analyzeCurrent();
+  });
   function redraw2D() { G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(); Z.draw(); drawTrain(); }
 
   function showRecord() {
@@ -775,6 +790,7 @@
     if (viewer) { viewer.setData(u); segActive($('segView'), $('segView').querySelector('[data-view=home]')); }
     syncFill();
     G.drawPlan(); G.drawLong(); G.drawCross(); T.draw(); Z.draw();
+    $('endsMode').textContent = 'Frente y compuerta: ' + (u.opts.swapEnds ? 'elegidos a mano' : 'detección automática'); $('endsMode').classList.toggle('dirty', !!u.opts.swapEnds);
     G.renderCondition();
     if (viewerCond) { viewerCond.setData(u); segActive($('segView2'), $('segView2').querySelector('[data-view=home]')); }
     renderAforo();
@@ -825,6 +841,7 @@
     if (s.removedPoints > 0.25 * s.points) warns.push(`${tag}más del 25 % de los puntos quedó fuera del volco: el escaneo incluye mucho entorno. Escanea solo el interior.`);
     if (u.recalc) warns.push(recalcTxt(u, tag) + ' Para el valor definitivo carga de nuevo el escaneo.');
     if (s.excludedArea > 0) warns.push(`${tag ? tag + 'se' : 'Se'} excluyó material pegado en ${fmt(s.excludedArea)} m² del fondo (zonas marcadas a mano): la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba. El fondo de esas zonas se reconstruyó con el piso de alrededor.`);
+    if (u.opts.swapEnds) warns.push(`${tag ? tag + 'el' : 'El'} frente y la compuerta se eligieron a mano: están invertidos respecto a lo que detecta la app (que toma como frente el extremo más alto).`);
     if (s.deadManual > 0) warns.push(`${tag ? tag + 'se' : 'Se'} descontó volumen muerto marcado a mano en planta: ${fmt(s.deadManual)} m³ adicionales a lo detectado automáticamente.`);
     if ((u.opts.zones || []).some(z => z.t === 'top')) warns.push(`${tag ? tag + 'hay' : 'Hay'} zonas con límite de altura de llenado marcadas a mano.`);
     if (u.opts.planeMode === 'custom') warns.push(`${tag ? tag + 'la' : 'La'} capacidad se calculó con un tope de llenado personalizado (dibujado por quien cubicó), no con el borde detectado automáticamente.`);
@@ -841,6 +858,7 @@
       ['Área útil en planta', fmt(s.area) + ' m²'],
       ['Tope de llenado', criterio(o)],
       ['Zonas en planta', Z.text(u)],
+      ['Frente y compuerta', extremos(o)],
       ['Compuerta vs. borde lateral', s.tailDrop > 0 ? `${fmt(s.tailDrop * 100, 1)} cm más baja` : `${fmt(-s.tailDrop * 100, 1)} cm más alta`],
       ['Inclinación long. / lateral', `${fmt(s.pitchDeg, 1)}° / ${fmt(s.rollDeg, 1)}°`],
       ['Zona sin datos (interpolada)', fmt(s.holePct, 1) + ' %'],
@@ -1304,7 +1322,7 @@
           ${tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde')}
           ${tr('Medición manual (flexómetro)', m ? fmt(m) + ' m³ · diferencia ' + sgnPct(d) : '—')}
           ${tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}
-          ${tr('Tope de llenado', criterio(u.opts))}${hayZonas ? tr('Zonas en planta', Z.text(u)) : ''}</table></div>` : ''}
+          ${tr('Tope de llenado', criterio(u.opts))}${u.opts.swapEnds ? tr('Frente y compuerta', extremos(u.opts)) : ''}${hayZonas ? tr('Zonas en planta', Z.text(u)) : ''}</table></div>` : ''}
         <div class="rp-box"><h3>Modelo 3D del volco (nube de puntos LiDAR)</h3>${imgVolco ? `<img class="rp-img" src="${imgVolco}">${topeNota}` : '—'}</div>
         <div class="rp-box"><h3>Modelo 3D con llenado asignado (${fmt(F.pct, 0)} % · ${fmt(F.volume)} m³)</h3>${imgFill ? `<img class="rp-img" src="${imgFill}">${topeNota}` : '—'}</div>
         <div class="rp-box rp-full ${tm ? '' : 'rp-break'}"><h3>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo · rayado = volumen muerto)</h3><img class="rp-img rp-w" src="${png('cvPlan')}"></div>
@@ -1399,7 +1417,7 @@
           tr('Medición manual (flexómetro)', f.volManual ? fmt(f.volManual) + ' m³' + (f.largo ? ` (${fmt(f.largo)} × ${fmt(f.ancho)} × ${fmt(f.alto)} m)` : '') : '—') +
           tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d)) +
           tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`) +
-          tr('Tope de llenado', criterio(us[0].opts)) + (Z.applied(us[0]).length ? tr('Zonas en planta', Z.text(us[0])) : '')}
+          tr('Tope de llenado', criterio(us[0].opts)) + (us[0].opts.swapEnds ? tr('Frente y compuerta', extremos(us[0].opts)) : '') + (Z.applied(us[0]).length ? tr('Zonas en planta', Z.text(us[0])) : '')}
           ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table>
           ${us.map((u, i) => u.recalc ? `<div class="rp-note rp-aviso">⚠ ${esc(recalcTxt(u, tm ? UNAME[i] + ': ' : ''))}</div>` : '').join('')}</div>
         ${tm ? `<div class="rp-box rp-full"><h3>Esquema del tráiler y llenado asignado</h3><img class="rp-img rp-w" src="${imgTrain}"></div>` : ''}

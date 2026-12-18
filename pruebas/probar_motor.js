@@ -110,6 +110,9 @@ if (scans.length >= 2) {
     `material ${f3(a.adjust[0].dv)} · límite ${f3(b.adjust[0].dv)} · muerto ${f3(dz.adjust[0].dv)}`);
   const tp = Cubicaje.analyze(cloud, { planeMode: 'custom', topNodes: [[0, r.depthCenter - 0.1], [len, r.depthCenter - 0.1]] });
   check('el tope a mano informa su cambio frente al borde automático (±0,005 m³)', tp.adjust.length === 1 && tp.adjust[0].kind === 'tope' && Math.abs(tp.adjust[0].dv - (tp.volume - r.volume)) < 0.005, `${f3(tp.adjust[0].dv)} vs ${f3(tp.volume - r.volume)}`);
+  const sw = Cubicaje.analyze(cloud, { swapEnds: true });
+  check('frente y compuerta a mano: se invierten los extremos y se informa el cambio', sw.opts.swapEnds === true && Math.abs(sw.length - r.length) < 0.05 && Math.abs(sw.frontTop - r.tailTop) < 0.05
+    && sw.adjust.length === 1 && sw.adjust[0].kind === 'ends' && Math.abs(sw.adjust[0].dv - (sw.volume - r.volume)) < 0.005, `${f3(sw.volume)} vs ${f3(r.volume)} · frente ${f3(sw.frontTop)} / compuerta ${f3(sw.tailTop)}`);
   check('zonas inválidas se ignoran', Cubicaje.cleanZones([{ t: 'mat', p: [[0, 0], [1, 1]] }, { t: 'top', p: sq(0, 1, 0, 1) }, null]).length === 0);
 }
 // Recalcular un registro guardado con su nube reducida (sin el escaneo): mismo resultado dentro de ±1,5 %

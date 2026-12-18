@@ -99,6 +99,13 @@ respaldo sí pueden quedarse en OneDrive.
 - El bloque rojo es el **volumen muerto** (cajón del pistón): no se cuenta ni se llena.
 - Los puntos fuera del volco se eliminan automáticamente.
 
+## Elegir el frente y la compuerta
+La app toma como frente el extremo más alto del volco. Si se equivoca (por ejemplo, una compuerta con realce
+más alto que el frente), en **Resultado → Planta y cortes** pulsa **⇄ Intercambiar frente y compuerta**: se
+recalcula con los extremos invertidos (el cajón del pistón se busca en el nuevo frente). La elección es de cada
+volco, se guarda con el registro y sale en los avisos, en el informe y en la tabla de ajustes con su cambio de
+volumen. El tope dibujado a mano y las zonas se quitan al intercambiar, porque se miden desde la compuerta.
+
 ## Zonas en planta: material pegado y límites de altura
 En **Resultado → Zonas en planta** se ve el volco desde arriba, coloreado por la altura del fondo (más oscuro =
 más alto). Al pasar el cursor se lee la altura del fondo en ese punto.

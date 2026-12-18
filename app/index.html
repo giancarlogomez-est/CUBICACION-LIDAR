@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.13.0">
+<link rel="stylesheet" href="estilos.css?v=2.14.0">
 </head>
 <body>
 <header class="top">
@@ -309,6 +309,10 @@
         </details>
         <details class="cuts" id="cutsBox" open>
           <summary>Planta y cortes</summary>
+          <div class="topebar">
+            <span class="topemode" id="endsMode"></span>
+            <button class="small" id="btnSwapEnds" title="Si la app tomó como frente el extremo equivocado, intercambia frente y compuerta y recalcula">⇄ Intercambiar frente y compuerta</button>
+          </div>
           <figure>
             <figcaption>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo). Gris = sin datos (interpolado) · rayado oscuro = volumen muerto.</figcaption>
             <canvas id="cvPlan" height="260"></canvas>
@@ -497,15 +501,15 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.13.0"></script>
-<script src="estado.js?v=2.13.0"></script>
-<script src="registro.js?v=2.13.0"></script>
-<script src="visor3d.js?v=2.13.0"></script>
-<script src="graficos.js?v=2.13.0"></script>
-<script src="tope.js?v=2.13.0"></script>
-<script src="zonas.js?v=2.13.0"></script>
-<script src="nube.js?v=2.13.0"></script>
-<script src="app.js?v=2.13.0"></script>
-<script src="pwa.js?v=2.13.0"></script>
+<script src="cubicaje.js?v=2.14.0"></script>
+<script src="estado.js?v=2.14.0"></script>
+<script src="registro.js?v=2.14.0"></script>
+<script src="visor3d.js?v=2.14.0"></script>
+<script src="graficos.js?v=2.14.0"></script>
+<script src="tope.js?v=2.14.0"></script>
+<script src="zonas.js?v=2.14.0"></script>
+<script src="nube.js?v=2.14.0"></script>
+<script src="app.js?v=2.14.0"></script>
+<script src="pwa.js?v=2.14.0"></script>
 </body>
 </html>

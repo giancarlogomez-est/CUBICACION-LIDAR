@@ -213,6 +213,7 @@
     limitTailgate: false,    // limitar el llenado a la altura de la compuerta si es más baja
     cell: 0.02,              // tamaño de celda de integración (m)
     deadZone: true,          // excluir el cajón del pistón (volumen muerto)
+    swapEnds: false,         // frente y compuerta elegidos a mano: invierte los extremos que detecta la app (frente = el más alto)
     zones: null,             // zonas dibujadas en planta: [{ t, h, p: [[d, w], …] }] · d = distancia desde la compuerta (geom.lMin),
                              // w = distancia al eje del volco (geom.wcc, + = derecha), en m.
                              //   t = 'mat': material pegado → sus puntos no cuentan; el fondo se reconstruye con el piso de alrededor
@@ -317,7 +318,8 @@
     }
     let topLo = endTop(lMin - 0.3, lMin + 0.12), topHi = endTop(lMax - 0.12, lMax + 0.3);
     let flipped = false;
-    if (!(topHi >= topLo) && isFinite(topLo)) { // el frente debe quedar en L positivo
+    opts.swapEnds = !!opts.swapEnds;
+    if ((!(topHi >= topLo) && isFinite(topLo)) !== opts.swapEnds) { // el frente debe quedar en L positivo (o al revés si se eligió a mano)
       flipped = true;
       for (let i = 0; i < count; i++) { L[i] = -L[i]; W[i] = -W[i]; }
       [lMin, lMax] = [-lMax, -lMin]; [wMin, wMax] = [-wMax, -wMin]; [topLo, topHi] = [topHi, topLo];
@@ -727,6 +729,11 @@
       // (un segundo cálculo completo: el tope también cambia el contorno y los salientes que se detectan)
       const base = analyze(cloud, Object.assign({}, opts, { planeMode: 'rim', topNodes: null, zones: null }));
       adjust.unshift({ kind: 'tope', dv: vol - base.volume - adjust.reduce((t, a) => t + a.dv, 0) });
+    }
+    if (opts.swapEnds) {
+      // Frente y compuerta elegidos a mano: se compara con la orientación automática (otro cálculo completo)
+      const base = analyze(cloud, Object.assign({}, opts, { planeMode: mode === 'custom' ? 'rim' : mode, topNodes: null, zones: null, swapEnds: false }));
+      adjust.unshift({ kind: 'ends', dv: vol - base.volume - adjust.reduce((t, a) => t + a.dv, 0) });
     }
 
     // --- 10. Dimensiones equivalentes y diagnóstico

@@ -44,6 +44,7 @@
       const adj = u.summary.adjust || []; if (!adj.length) return '';
       const zs = applied(u), K = { mat: 'material pegado', dead: 'volumen muerto a mano', top: 'límite de altura' };
       const rows = adj.map(a => {
+        if (a.kind === 'ends') return ['Frente y compuerta elegidos a mano', 'invertidos respecto a la detección automática (que toma como frente el extremo más alto)', '—', a.dv];
         if (a.kind === 'tope') { const n = (u.opts.topNodes || []); return ['Tope de llenado dibujado a mano', `${n.length} punto${n.length === 1 ? '' : 's'} en la vista lateral, frente al borde automático de las paredes`, '—', a.dv]; }
         const z = zs[a.zone] || { t: a.kind, p: [] };
         return [`Zona ${a.zone + 1} · ${K[a.kind]}`, `${z.p.length} puntos en planta · ${detail(z)}`, fmt(a.area) + ' m²', a.dv];
