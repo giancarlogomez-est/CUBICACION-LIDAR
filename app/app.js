@@ -842,6 +842,7 @@
     if (u.recalc) warns.push(recalcTxt(u, tag) + ' Para el valor definitivo carga de nuevo el escaneo.');
     if (s.excludedArea > 0) warns.push(`${tag ? tag + 'se' : 'Se'} excluyó material pegado en ${fmt(s.excludedArea)} m² del fondo (zonas marcadas a mano): la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba. El fondo de esas zonas se reconstruyó con el piso de alrededor.`);
     if (u.opts.swapEnds) warns.push(`${tag ? tag + 'el' : 'El'} frente y la compuerta se eligieron a mano: están invertidos respecto a lo que detecta la app (que toma como frente el extremo más alto).`);
+    if (s.manualContour) warns.push(`${tag ? tag + 'el' : 'El'} contorno del volco (hasta dónde se mide) se ajustó a mano; no es el que detecta la app.`);
     if (s.restoredPoints > 0) warns.push(`${tag ? tag + 'se' : 'Se'} devolvieron a mano ${s.restoredPoints.toLocaleString('es-CO')} puntos que el contorno automático había dejado por fuera (${fmt(s.restoredArea)} m² en las zonas marcadas).`);
     if (s.removedManual > 0) warns.push(`${tag ? tag + 'se' : 'Se'} quitaron a mano ${s.removedManual.toLocaleString('es-CO')} puntos del escaneo (limpieza manual en las zonas marcadas).`);
     if (s.deadManual > 0) warns.push(`${tag ? tag + 'se' : 'Se'} descontó volumen muerto marcado a mano en planta: ${fmt(s.deadManual)} m³ adicionales a lo detectado automáticamente.`);

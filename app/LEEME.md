@@ -125,6 +125,11 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   gris, lo escaneado alrededor del volco (30 cm de margen), para poder marcar lo que queda fuera. En la tabla se
   pone **de / a** qué altura se limpia (por defecto, toda) y la vista en altura pinta en morado lo que se quita.
   Esos puntos no entran al cálculo ni quedan en el registro; el informe dice cuántos se quitaron y su efecto.
+- **⬚ Ajustar contorno** (hasta dónde se mide): si la app deja volco sin medir (por ejemplo, el frente quedó
+  corto) o mide de más, este botón pone sobre la planta el contorno detectado como una línea a trazos. Se
+  arrastran el **frente**, la **compuerta** o los **costados** (o las esquinas) hasta donde va el volco; la
+  planta muestra en gris lo escaneado alrededor. Al aplicar, todo se recalcula con ese contorno (también el
+  cajón del pistón). El informe dice cuánto se movió cada lado y su efecto. Quitar la zona vuelve al automático.
 - **＋ Devolver puntos**: si el contorno automático dejó por fuera una parte que sí es volco (un abombamiento,
   una esquina, un realce), márcala en planta: las celdas con puntos escaneados dentro de la zona vuelven al
   cálculo. Alcanza hasta 25 cm por fuera del contorno; lo que queda por debajo del piso del volco no se devuelve.

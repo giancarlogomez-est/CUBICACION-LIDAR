@@ -206,6 +206,7 @@
     // Zonas dibujadas en planta: contorno sobre el fondo reconstruido (material pegado, magenta) o a la altura del límite (azul oscuro)
     const ZN = [], ZC = [], zs = (rec.opts && rec.opts.zones) || [];
     for (const z of zs) {
+      if (z.t === 'lim') continue;      // el contorno a mano ya es el contorno del volco
       const col = z.t === 'top' ? [0.05, 0.30, 0.80, 1] : z.t === 'dead' ? [0.92, 0.30, 0.08, 1] : [0.85, 0.10, 0.45, 1], plane = z.t === 'dead' ? Cubicaje.zonePlane(z) : null;
       if (z.t === 'del') { col[0] = 0.55; col[1] = 0.25; col[2] = 0.85; }
       if (z.t === 'keep') { col[0] = 0.2; col[1] = 0.65; col[2] = 0.25; }

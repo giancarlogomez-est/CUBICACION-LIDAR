@@ -136,6 +136,16 @@ if (scans.length >= 2) {
     const kin = Cubicaje.analyze(cloud, { zones: [{ t: 'keep', p: sq(2, 3, -0.5, 0.5) }] });
     check('devolver puntos: una zona dentro del volco no cambia nada', Math.abs(kin.volume - r.volume) < 1e-6 && kin.restoredPoints === 0, f3(kin.volume));
   }
+  // contorno a mano: igual al detectado no cambia nada; correr el frente 20 cm hacia afuera mide más volco
+  {
+    const wl = l => G.leftLine[0] + G.leftLine[1] * l - G.wcc, wr = l => G.rightLine[0] + G.rightLine[1] * l - G.wcc, d0 = G.lTail - G.lMin, d1 = G.lFront - G.lMin;
+    const same = Cubicaje.analyze(cloud, { zones: [{ t: 'lim', p: [[d0, wl(G.lTail)], [d1, wl(G.lFront)], [d1, wr(G.lFront)], [d0, wr(G.lTail)]] }] });
+    check('contorno a mano igual al detectado: misma capacidad', Math.abs(same.volume - r.volume) < 0.002 && same.manualContour && same.adjust[0].kind === 'lim', f3(same.volume));
+    const lf = G.lFront - 0.3, corto = Cubicaje.analyze(cloud, { zones: [{ t: 'lim', p: [[d0, wl(G.lTail)], [d1 - 0.3, wl(lf)], [d1 - 0.3, wr(lf)], [d0, wr(G.lTail)]] }] });
+    const a = corto.adjust[0];
+    check('contorno a mano: frente 30 cm más corto mide menos y el ajuste coincide', corto.volume < r.volume - 0.3 && Math.abs(corto.length - (r.length - 0.3)) < 0.001 && Math.abs(a.dv - (corto.volume - r.volume)) < 1e-6 && a.area < -0.5,
+      `${f3(corto.volume)} (${f3(a.dv)} m³ · ${f3(a.area)} m²)`);
+  }
   const sw = Cubicaje.analyze(cloud, { swapEnds: true });
   check('frente y compuerta a mano: se invierten los extremos y se informa el cambio', sw.opts.swapEnds === true && Math.abs(sw.length - r.length) < 0.05 && Math.abs(sw.frontTop - r.tailTop) < 0.05
     && sw.adjust.length === 1 && sw.adjust[0].kind === 'ends' && Math.abs(sw.adjust[0].dv - (sw.volume - r.volume)) < 0.005, `${f3(sw.volume)} vs ${f3(r.volume)} · frente ${f3(sw.frontTop)} / compuerta ${f3(sw.tailTop)}`);
