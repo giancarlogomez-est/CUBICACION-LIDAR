@@ -149,6 +149,19 @@ if (scans.length >= 2) {
   // muerto con corte transversal trapezoidal: 1 m de largo a 0,8 m, costados inclinados → sección 0,6 m²
   const tw = Cubicaje.analyze(cloud, { zones: [{ t: 'dead', p: [[2, -0.5], [3, -0.5], [3, 0.5], [2, 0.5]], prof: [[2, 0.8], [3, 0.8]], profW: [[-0.5, 0], [-0.25, 0.8], [0.25, 0.8], [0.5, 0]] }] });
   check('volumen muerto con corte transversal trapezoidal resta ≈ 0,60 m³ (±0,04)', Math.abs(r.volume - tw.volume - 0.60) < 0.04 && Math.abs(tw.adjust[0].dv + 0.60) < 0.04, f3(r.volume - tw.volume));
+  // material pegado con alturas (8 puntos): un bloque flotante de 0,6 × 0,6 m entre 0,9 y 1,1 m se quita solo en esa franja
+  {
+    const f = r.frame, wc = G.wcc, ex = [];
+    for (let d = 2; d < 2.6; d += 0.008) for (let w = -0.3; w < 0.3; w += 0.008) ex.push(d + G.lMin, 1.0, w + wc);
+    const xyz = new Float32Array(cloud.xyz.length + ex.length), rgb = new Uint8Array(cloud.rgb.length + ex.length); xyz.set(cloud.xyz); rgb.set(cloud.rgb);
+    for (let k = 0; k < ex.length / 3; k++) for (let j = 0; j < 3; j++) xyz[cloud.xyz.length + 3 * k + j] = f.p0[j] + ex[3 * k + 2] * f.dirW[j] + ex[3 * k] * f.dirL[j] + ex[3 * k + 1] * f.nUp[j];
+    const c2 = { xyz, rgb, count: cloud.count + ex.length / 3 };
+    const sucio = Cubicaje.analyze(c2), dd = G.lMin - sucio.geom.lMin, dw = wc - sucio.geom.wcc;
+    const m3 = Cubicaje.analyze(c2, { zones: [{ t: 'mat', p: sq(1.9 + dd, 2.7 + dd, -0.4 + dw, 0.4 + dw).map(q => [q[0], q[1], 0.9, 1.1]) }] });
+    const a = m3.adjust[0];
+    check('material pegado con alturas: quita solo el bloque entre las dos alturas y el piso no cambia (±0,02 m³)', Math.abs(m3.volume - r.volume) < 0.02 && m3.matPoints >= ex.length / 3 && m3.matPoints < ex.length / 3 + 500
+      && m3.removedManual === 0 && a.kind === 'mat' && Math.abs(a.dv - (m3.volume - sucio.volume)) < 1e-6, `${f3(m3.volume)} · ${m3.matPoints} puntos · ajuste ${f3(a.dv)}`);
+  }
   const sw = Cubicaje.analyze(cloud, { swapEnds: true });
   check('frente y compuerta a mano: se invierten los extremos y se informa el cambio', sw.opts.swapEnds === true && Math.abs(sw.length - r.length) < 0.05 && Math.abs(sw.frontTop - r.tailTop) < 0.05
     && sw.adjust.length === 1 && sw.adjust[0].kind === 'ends' && Math.abs(sw.adjust[0].dv - (sw.volume - r.volume)) < 0.005, `${f3(sw.volume)} vs ${f3(r.volume)} · frente ${f3(sw.frontTop)} / compuerta ${f3(sw.tailTop)}`);

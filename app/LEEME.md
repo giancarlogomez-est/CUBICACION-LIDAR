@@ -123,6 +123,11 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   descontado se suma al volumen muerto del resultado y la vista en altura sale en el informe.
   El **corte transversal** se edita igual (arrastrar, clic, doble clic) para darle costados inclinados: el
   sólido que resta es lo que queda bajo los dos perfiles a la vez.
+- **Material pegado con alturas (tridimensional)**: en la tabla de zonas, el material pegado tiene **de / a**
+  (altura inferior y superior). Vacío = toda la altura, como antes. Con alturas, la zona es un sólido: cada
+  esquina en planta lleva su altura inferior y su altura superior (4 esquinas = 8 puntos), editables una por
+  una en la tabla de puntos. Solo los puntos escaneados dentro del sólido dejan de contar; lo que hay por
+  debajo o por encima sigue contando. La vista en altura pinta en magenta lo que se toma como material.
 - **Coordenadas**: al seleccionar una zona, debajo aparece la tabla de sus **puntos en planta** (distancia desde
   la compuerta y desde el costado izquierdo) para escribirlos con número; en el volumen muerto, también las
   tablas del perfil longitudinal y del transversal.

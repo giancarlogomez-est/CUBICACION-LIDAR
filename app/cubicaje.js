@@ -334,16 +334,19 @@
 
     // --- 4b. Limpieza manual: los puntos dentro de las zonas 'del' (planta + rango de altura) se sacan del cálculo.
     //         Se mandan lejos a lo largo, así ninguna etapa siguiente los toma (ni la vista guardada en el registro).
-    const delZones = cleanZones(opts.zones).filter(z => z.t === 'del').map(z => {
-      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]);
-      return { z, d0: Math.min(...ds), d1: Math.max(...ds), w0: Math.min(...ws), w1: Math.max(...ws) };
+    // También el material pegado con alturas (cada esquina con altura inferior y superior: un sólido de 8 puntos):
+    // solo se quitan los puntos dentro de ese sólido; lo escaneado por debajo o por encima sigue contando.
+    const delZones = cleanZones(opts.zones).filter(z => z.t === 'del' || z.box).map(z => {
+      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), pl = k => zonePlane({ p: z.p.map(q => [q[0], q[1], q[k]]) });
+      if (z.box) return { z, mat: true, lo: pl(2), hi: pl(3), d0: Math.min(...ds), d1: Math.max(...ds), w0: Math.min(...ws), w1: Math.max(...ws) };
+      return { z, lo: () => z.h0, hi: () => z.h1, d0: Math.min(...ds), d1: Math.max(...ds), w0: Math.min(...ws), w1: Math.max(...ws) };
     });
-    let removedManual = 0;
+    let removedManual = 0, matPoints = 0;
     if (delZones.length) for (let i = 0; i < count; i++) {
       const d = L[i] - lMin, w = W[i] - wcc, h = H[i];
       for (const b of delZones) {
-        if (d < b.d0 || d > b.d1 || w < b.w0 || w > b.w1 || h < b.z.h0 || h > b.z.h1 || !inPoly(b.z.p, d, w)) continue;
-        L[i] = 1e6; removedManual++; break;
+        if (d < b.d0 || d > b.d1 || w < b.w0 || w > b.w1 || !inPoly(b.z.p, d, w) || h < b.lo(d, w) || h > b.hi(d, w)) continue;
+        L[i] = 1e6; if (b.mat) matPoints++; else removedManual++; break;
       }
     }
 
@@ -501,7 +504,7 @@
     const added = new Uint8Array(NC); let restoredPoints = 0, restoredArea = 0;      // celdas devueltas a mano (zonas 'keep')
     const zone = new Uint8Array(NC), zTop = new Float32Array(NC).fill(Infinity), zDead = new Float32Array(NC); let anyMat = false;
     for (const z of zones) {
-      if (z.t === 'del' || z.t === 'lim') continue;      // limpieza de puntos: ya se aplicó en 4b · contorno: ya se aplicó en 8
+      if (z.t === 'del' || z.t === 'lim' || z.box) continue;      // limpieza de puntos: ya se aplicó en 4b · contorno: ya se aplicó en 8
       const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), plane = z.t === 'dead' ? zonePlane(z) : null;
       const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
       const iw0 = Math.max(0, Math.floor((Math.min(...ws) + wcc - gw0) / cs)), iw1 = Math.min(NW - 1, Math.ceil((Math.max(...ws) + wcc - gw0) / cs));
@@ -753,6 +756,13 @@
     //         con el resto del cálculo como quedó; si dos zonas se montan, la parte común cuenta en ambas.
     const adjust = [], ovh = c => top[c] < fillTop[c] - 1e-6;
     zones.forEach((z, k) => {
+      if (z.box) {      // material pegado con alturas: se compara con el mismo cálculo sin esa zona
+        if (opts._noAdjust) return;
+        const base = analyze(cloud, Object.assign({}, opts, { _noAdjust: true, zones: zones.filter(q => q !== z) })), dvm = vol - base.volume;
+        let ar = 0; const n = z.p.length; for (let i = 0; i < n; i++) { const a = z.p[i], b = z.p[(i + 1) % n]; ar += a[0] * b[1] - b[0] * a[1]; }
+        ar = Math.abs(ar) / 2; exclVol += Math.max(0, dvm); exclArea += ar;
+        adjust.push({ kind: 'mat', zone: k, dv: dvm, area: ar }); return;
+      }
       if (z.t === 'del' || z.t === 'lim') return;
       const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), plane = z.t === 'dead' ? zonePlane(z) : null;
       const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
@@ -770,10 +780,10 @@
       adjust.push({ kind: z.t, zone: k, dv: dv * A2, area: ar });
     });
     const NOADJ = { _noAdjust: true };      // los cálculos de comparación no vuelven a compararse
-    if (delZones.length && !opts._noAdjust) {
+    if (delZones.some(b => !b.mat) && !opts._noAdjust) {
       // Limpieza manual de puntos: se compara con el mismo cálculo sin quitar esos puntos (todas las zonas de limpieza juntas)
       const base = analyze(cloud, Object.assign({}, opts, NOADJ, { zones: zones.filter(z => z.t !== 'del') }));
-      adjust.push({ kind: 'del', dv: vol - base.volume, n: removedManual, zones: delZones.length });
+      adjust.push({ kind: 'del', dv: vol - base.volume, n: removedManual, zones: delZones.filter(b => !b.mat).length });
     }
     if (limZ && !opts._noAdjust) {
       // Contorno puesto a mano: se compara con el mismo cálculo con el contorno detectado
@@ -815,6 +825,7 @@
       pitchDeg: pitch, rollDeg: roll,
       holePct: 100 * holeN / Math.max(1, maskN),
       manualContour: !!limZ,                                  // el contorno (hasta dónde se mide) se puso a mano
+      matPoints,                                              // puntos quitados como material pegado con alturas
       removedManual,                                          // puntos quitados con la limpieza manual
       restoredPoints, restoredArea,                           // puntos y área devueltos a mano (fuera del contorno automático)
       adjust,                                                 // ajustes hechos a mano y su efecto en la capacidad
@@ -840,13 +851,15 @@
   function cleanZones(list) {
     return (Array.isArray(list) ? list : []).map(z => {
       const t = z && (z.t === 'top' || z.t === 'dead' || z.t === 'del' || z.t === 'keep' || z.t === 'lim') ? z.t : 'mat', top = t === 'top', dead = t === 'dead';
-      const p = (z && Array.isArray(z.p) ? z.p : []).map(q => dead ? [+q[0], +q[1], Math.max(0, isFinite(+q[2]) ? +q[2] : isFinite(+z.h) ? +z.h : 0)] : [+q[0], +q[1]])
+      const box3 = t === 'mat' && z && Array.isArray(z.p) && z.p.length >= 3 && z.p.every(q => isFinite(+q[2]) && isFinite(+q[3]) && +q[3] > +q[2]);      // material con alturas
+      const p = (z && Array.isArray(z.p) ? z.p : []).map(q => box3 ? [+q[0], +q[1], +q[2], +q[3]] : dead ? [+q[0], +q[1], Math.max(0, isFinite(+q[2]) ? +q[2] : isFinite(+z.h) ? +z.h : 0)] : [+q[0], +q[1]])
         .filter(q => q.every(isFinite));
       // perfil en altura del sólido a lo largo del volco: [[d, h], …] (como el tope: recto entre puntos, constante fuera)
       let prof = dead && z && Array.isArray(z.prof) ? z.prof.map(n => [+n[0], +n[1]]).filter(n => isFinite(n[0]) && isFinite(n[1]) && n[1] >= 0 && n[1] < 5).sort((a, b) => a[0] - b[0]) : null;
       if (prof && prof.length < 2) prof = null;
       const out = { t, h: top ? +z.h : dead ? Math.max(0, ...(prof || p).map(q => q[prof ? 1 : 2])) : null, p };
       if (prof) out.prof = prof;
+      if (box3) out.box = true;
       // perfil transversal del sólido: [[w, h], …] (w desde el eje del volco); recorta al longitudinal
       const profW = prof && Array.isArray(z.profW) ? z.profW.map(n => [+n[0], +n[1]]).filter(n => isFinite(n[0]) && isFinite(n[1]) && n[1] >= 0 && n[1] < 5).sort((a, b) => a[0] - b[0]) : null;
       if (profW && profW.length > 1) out.profW = profW;
