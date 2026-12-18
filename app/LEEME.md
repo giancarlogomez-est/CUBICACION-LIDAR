@@ -99,6 +99,18 @@ respaldo sí pueden quedarse en OneDrive.
 - El bloque rojo es el **volumen muerto** (cajón del pistón): no se cuenta ni se llena.
 - Los puntos fuera del volco se eliminan automáticamente.
 
+## Zonas en planta: material pegado y límites de altura
+En **Resultado → Zonas en planta** se ve el volco desde arriba, coloreado por la altura del fondo (más oscuro =
+más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
+- **＋ Material pegado**: arrastra sobre la mancha de material que quedó pegado al volco. Los puntos de esa
+  zona dejan de contar y el fondo se reconstruye con el piso de alrededor, así el material **no resta volumen**.
+  El resultado indica cuántos m³ se recuperaron. El cajón del pistón nunca se trata como material.
+- **＋ Límite de altura**: dentro de la zona el llenado no pasa de la altura que escribas (metros sobre el piso).
+  Sirve para delimitar el tope también en planta, no solo a lo largo.
+- Las esquinas se arrastran; clic en un borde agrega una esquina y doble clic la quita. Al terminar, **Aplicar y
+  recalcular**. Las zonas son de cada volco, se guardan con el registro y salen en el 3D (contorno magenta o
+  azul), en los avisos y en el informe.
+
 ## Tope máximo de llenado (realces irregulares)
 Por defecto el volco se llena hasta el plano del borde de las paredes laterales. Si el volco tiene
 realces extraños, tramos más altos o más bajos, o una pieza que une la compuerta con el realce

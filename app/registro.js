@@ -39,7 +39,7 @@
     const wf = (capture.meta_data && capture.meta_data.world_frame) || {};
     const summary = {};
     ['volume', 'area', 'length', 'widthMid', 'widthAvg', 'meanDepth', 'depthCenter', 'tailDrop', 'tailTop', 'frontTop',
-      'rimHeightTail', 'rimHeightFront', 'pitchDeg', 'rollDeg', 'holePct', 'overhangPct', 'rimInliers', 'rimSamples', 'rimRms', 'points']
+      'rimHeightTail', 'rimHeightFront', 'pitchDeg', 'rollDeg', 'holePct', 'excludedVolume', 'excludedArea', 'overhangPct', 'rimInliers', 'rimSamples', 'rimRms', 'points']
       .forEach(k => summary[k] = r[k]);
     summary.breakdown = Object.assign({}, r.breakdown);
     summary.removedPoints = n - keep.length;
@@ -51,7 +51,7 @@
       opts: Object.assign({}, r.opts),
       summary,
       grid: { NW: g.NW, NL: g.NL, cs: g.cs, gw0: g.gw0, gl0: g.gl0, mask: g.mask, filled: g.filled, dead: g.dead,
-        bottom: g.bottom, top: g.top, fillTop: g.fillTop, depth: g.depth },
+        bottom: g.bottom, top: g.top, fillTop: g.fillTop, depth: g.depth, zone: g.zone || null, raw: g.raw || null },
       geom: Object.assign({}, G),
       rim: { L: r.rim.L, W: r.rim.W, H: r.rim.H, inliers: r.rim.inliers },
       // marco local → mundo: permite recalcular después con la nube guardada (punto = p0 + w·dirW + l·dirL + h·nUp)
@@ -173,7 +173,8 @@
       tipo: rec.tipo || 'volqueta', units: us, scanIds: units(rec).map(u => u.scan.id),
       volume: s.volume, fillPct: rec.fill ? rec.fill.pct : 100, finalVolume: rec.fill ? rec.fill.volume : s.volume,
       fillHeight: rec.fill ? rec.fill.height : s.depthCenter, box: s.breakdown.boxVolume, dead: s.breakdown.dead, length: s.length, width: s.widthMid, depth: s.meanDepth,
-      rating: rec.condition.rating, dents: rec.condition.totalDents, condPct: rec.condition.pctOver, thumb: rec.thumb };
+      rating: rec.condition.rating, dents: rec.condition.totalDents, condPct: rec.condition.pctOver, thumb: rec.thumb,
+      excluded: units(rec).reduce((t, u) => t + (u.summary.excludedVolume || 0), 0) };
   }
 
   async function save(rec) {

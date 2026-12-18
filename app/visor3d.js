@@ -203,6 +203,21 @@
     });
     this.bufTopP = this._buf(this.bufTopP, new Float32Array(P)); this.bufTopC = this._buf(this.bufTopC, new Float32Array(C)); this.nTop = P.length / 3;
     this.bufTopLP = this._buf(this.bufTopLP, new Float32Array(LN)); this.bufTopLC = this._buf(this.bufTopLC, new Float32Array(LC)); this.nTopL = LN.length / 3;
+    // Zonas dibujadas en planta: contorno sobre el fondo reconstruido (material pegado, magenta) o a la altura del límite (azul oscuro)
+    const ZN = [], ZC = [], zs = (rec.opts && rec.opts.zones) || [];
+    for (const z of zs) {
+      const col = z.t === 'top' ? [0.05, 0.30, 0.80, 1] : [0.85, 0.10, 0.45, 1];
+      const hAt = (l, w) => { if (z.t === 'top') return z.h; const v = g.bottom[cl(Math.floor((l - g.gl0) / g.cs), g.NL) * g.NW + cl(Math.floor((w - g.gw0) / g.cs), g.NW)]; return (isFinite(v) ? v : 0) + 0.015; };
+      z.p.forEach((q, k) => {
+        const n = z.p[(k + 1) % z.p.length], steps = Math.max(1, Math.ceil(Math.hypot(n[0] - q[0], n[1] - q[1]) / 0.05));
+        for (let s = 0; s < steps; s++) {
+          const a = [q[0] + (n[0] - q[0]) * s / steps, q[1] + (n[1] - q[1]) * s / steps], b = [q[0] + (n[0] - q[0]) * (s + 1) / steps, q[1] + (n[1] - q[1]) * (s + 1) / steps];
+          const la = a[0] + G.lMin, wa = a[1] + G.wcc, lb = b[0] + G.lMin, wb = b[1] + G.wcc, ha = hAt(la, wa), hb = hAt(lb, wb);
+          for (const dh of (bold ? [-0.016, -0.008, 0, 0.008, 0.016] : [-0.008, 0, 0.008])) { ZN.push(la, ha + dh, wa, lb, hb + dh, wb); ZC.push(...col, ...col); }
+        }
+      });
+    }
+    this.bufZoneP = this._buf(this.bufZoneP, new Float32Array(ZN)); this.bufZoneC = this._buf(this.bufZoneC, new Float32Array(ZC)); this.nZone = ZN.length / 3;
   };
 
   Viewer.prototype.home = function () {
@@ -287,6 +302,14 @@
       this._attr(p, 'p', this.bufTopLP, 3, gl.FLOAT, false); this._attr(p, 'c', this.bufTopLC, 4, gl.FLOAT, false);
       gl.drawArrays(gl.LINES, 0, this.nTopL);
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+    // zonas dibujadas en planta: contorno siempre visible
+    if (this.nZone && this.opt.zones !== false) {
+      const p = this.pMesh; gl.useProgram(p);
+      gl.uniformMatrix4fv(gl.getUniformLocation(p, 'm'), false, new Float32Array(mvp));
+      gl.uniform1f(gl.getUniformLocation(p, 'a'), 1); gl.disable(gl.DEPTH_TEST);
+      this._attr(p, 'p', this.bufZoneP, 3, gl.FLOAT, false); this._attr(p, 'c', this.bufZoneC, 4, gl.FLOAT, false);
+      gl.drawArrays(gl.LINES, 0, this.nZone); gl.enable(gl.DEPTH_TEST);
     }
     // posición en pantalla de la etiqueta del volumen muerto
     if (this.onLabel) {

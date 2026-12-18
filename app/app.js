@@ -34,8 +34,9 @@
      ui     = volco que se está viendo (0 = delantero / único, 1 = trasero)
      slots  = escaneos cargados en esta sesión (permiten recalcular): [{ cloud, capture, label }]
      tops   = tope de llenado personalizado de cada volco: [[d, h], …] o null (borde automático)
+     zones  = zonas dibujadas en planta de cada volco (material pegado, límite de altura): [{ t, h, p }] o null
      saved  = el registro actual está guardado sin cambios pendientes */
-  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], tops: [null, null], saved: false, photos: [], firmas: { conductor: null, inspector: null }, curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
+  const S = { clase: 'dobletroque', tipo: 'volqueta', rec: null, ui: 0, slots: [null, null], tops: [null, null], zones: [null, null], saved: false, photos: [], firmas: { conductor: null, inspector: null }, curves: [], hist: [], cfg: null, prev: null, sort: { key: 'fecha', dir: -1 } };
   const isTM = () => S.tipo === 'tractomula';
   const cur = () => { if (!S.rec) return null; const us = U(S.rec); return us[Math.min(S.ui, us.length - 1)]; };
   const total = () => isTM() ? S.rec.fill : cur().fill;      // llenado del vehículo completo
@@ -46,10 +47,11 @@
   function opts(i) {
     const o = { planeMode: $('optPlane').value, limitTailgate: $('optTail').checked, deadZone: $('optDead').checked, cell: parseFloat($('optCell').value) };
     if (o.planeMode === 'custom') { if (S.tops[i]) o.topNodes = S.tops[i]; else o.planeMode = 'rim'; }
+    if (S.zones[i] && S.zones[i].length) o.zones = S.zones[i];
     return o;
   }
   const resetTops = slot => {
-    if (slot == null) S.tops = [null, null]; else S.tops[slot] = null;
+    if (slot == null) { S.tops = [null, null]; S.zones = [null, null]; } else { S.tops[slot] = null; S.zones[slot] = null; }
     if ($('optPlane').value === 'custom' && !S.tops.some(Boolean)) $('optPlane').value = 'rim';
   };
   /** Texto del criterio de tope de un volco */
@@ -685,6 +687,7 @@
     writeForm(rec.form); touched = [rec.form.volManual != null, rec.form.volManual2 != null]; setPhotos((rec.photos || []).slice()); setFirmas(rec.firmas);
     const o = U(rec)[0].opts;
     S.tops = [0, 1].map(i => { const u = U(rec)[i]; return u && u.opts.planeMode === 'custom' && u.opts.topNodes ? u.opts.topNodes.map(n => n.slice()) : null; });
+    S.zones = [0, 1].map(i => { const u = U(rec)[i]; return u && Array.isArray(u.opts.zones) && u.opts.zones.length ? JSON.parse(JSON.stringify(u.opts.zones)) : null; });
     $('optPlane').value = S.tops.some(Boolean) ? 'custom' : (o.planeMode === 'level' ? 'level' : 'rim'); $('optTail').checked = !!o.limitTailgate; $('optDead').checked = o.deadZone !== false; $('optCell').value = String(o.cell);
     const ps = U(rec).map(u => u.fill ? u.fill.pct : 100);
     $('fillBoth').checked = ps.every(p => Math.abs(p - ps[0]) < 0.05);
@@ -745,7 +748,11 @@
       if (nodes) $('optPlane').value = 'custom'; else if (!S.tops.some(Boolean)) $('optPlane').value = 'rim';
       await analyzeCurrent();
     } });
-  function redraw2D() { G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(); drawTrain(); }
+  // Editor de zonas en planta (por volco): material pegado que no debe restar y límites de altura por zona
+  const Z = ZonasEditor({ $, fmt, setupCanvas: G.setupCanvas, unit: cur,
+    canEdit: () => S.slots.filter(Boolean).length >= need(),
+    apply: async zones => { S.zones[S.ui] = zones; await analyzeCurrent(); } });
+  function redraw2D() { G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(); Z.draw(); drawTrain(); }
 
   function showRecord() {
     const rec = S.rec;
@@ -767,7 +774,7 @@
     renderHeader(); renderCompare(); renderBreakdown(); renderDetail();
     if (viewer) { viewer.setData(u); segActive($('segView'), $('segView').querySelector('[data-view=home]')); }
     syncFill();
-    G.drawPlan(); G.drawLong(); G.drawCross(); T.draw();
+    G.drawPlan(); G.drawLong(); G.drawCross(); T.draw(); Z.draw();
     G.renderCondition();
     if (viewerCond) { viewerCond.setData(u); segActive($('segView2'), $('segView2').querySelector('[data-view=home]')); }
     renderAforo();
@@ -817,6 +824,8 @@
     if (Math.abs(s.pitchDeg) > 8 || Math.abs(s.rollDeg) > 8) warns.push(`${tag}el vehículo está muy inclinado; ubícalo en terreno más plano.`);
     if (s.removedPoints > 0.25 * s.points) warns.push(`${tag}más del 25 % de los puntos quedó fuera del volco: el escaneo incluye mucho entorno. Escanea solo el interior.`);
     if (u.recalc) warns.push(recalcTxt(u, tag) + ' Para el valor definitivo carga de nuevo el escaneo.');
+    if (s.excludedArea > 0) warns.push(`${tag ? tag + 'se' : 'Se'} excluyó material pegado en ${fmt(s.excludedArea)} m² del fondo (zonas marcadas a mano): la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba. El fondo de esas zonas se reconstruyó con el piso de alrededor.`);
+    if ((u.opts.zones || []).some(z => z.t === 'top')) warns.push(`${tag ? tag + 'hay' : 'Hay'} zonas con límite de altura de llenado marcadas a mano.`);
     if (u.opts.planeMode === 'custom') warns.push(`${tag ? tag + 'la' : 'La'} capacidad se calculó con un tope de llenado personalizado (dibujado por quien cubicó), no con el borde detectado automáticamente.`);
     if (!tm && !(s.breakdown.dead < 0)) warns.push('No se detectó cajón del pistón. Si la volqueta lo tiene, verifica que el escaneo cubra bien el frente; si no lo tiene, ignora este aviso.');
     const m = manualOf(S.rec.form, i);
@@ -830,6 +839,7 @@
       ['Profundidad en el centro', fmt(s.depthCenter) + ' m'], ['Profundidad media', fmt(s.meanDepth) + ' m'],
       ['Área útil en planta', fmt(s.area) + ' m²'],
       ['Tope de llenado', criterio(o)],
+      ['Zonas en planta', Z.text(u)],
       ['Compuerta vs. borde lateral', s.tailDrop > 0 ? `${fmt(s.tailDrop * 100, 1)} cm más baja` : `${fmt(-s.tailDrop * 100, 1)} cm más alta`],
       ['Inclinación long. / lateral', `${fmt(s.pitchDeg, 1)}° / ${fmt(s.rollDeg, 1)}°`],
       ['Zona sin datos (interpolada)', fmt(s.holePct, 1) + ' %'],
@@ -1127,7 +1137,7 @@
       'volco1_a_ras_m3', 'volco1_final_m3', 'volco2_a_ras_m3', 'volco2_final_m3',
       'largo_manual_m', 'ancho_manual_m', 'alto_manual_m', 'volumen_util_manual_m3', 'volumen_muerto_m3', 'largo2_manual_m', 'ancho2_manual_m', 'alto2_manual_m', 'volumen2_util_manual_m3', 'volumen2_muerto_m3', 'dif_%', 'var_vs_anterior_%',
       'largo_lidar_m', 'ancho_lidar_m', 'prof_media_m', 'tope_llenado', 'material', 'densidad_t_m3', 'peso_estimado_t', 'carga_maxima_t',
-      'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones', 'recubicaje_n'];
+      'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones', 'recubicaje_n', 'material_pegado_excluido_m3'];
     const n3 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(3).replace('.', ',');
     const n1 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(1).replace('.', ',');
     const E = enrich(h);
@@ -1138,7 +1148,7 @@
         n3(us[0].volume), n3(us[0].finalVolume), n3(us[1] && us[1].volume), n3(us[1] && us[1].finalVolume),
         n3(f.largo), n3(f.ancho), n3(f.alto), n3(f.volManual), n3(f.volMuerto), n3(f.largo2), n3(f.ancho2), n3(f.alto2), n3(f.volManual2), n3(f.volMuerto2), n1(x.diff), n1(x.prevDiff),
         n3(e.length), n3(e.width), n3(e.depth), topeCsv(e), f.material, n3(f.densidad), f.densidad ? n3(fin * f.densidad) : '', n3(f.cargaMax),
-        e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs, x.n - 1];
+        e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs, x.n - 1, e.excluded ? n3(e.excluded) : ''];
     });
     return [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   }
@@ -1275,8 +1285,9 @@
     const imgVolco = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', topBold: true, opt: { points: true, fill: false, top: true, colorMode: 0, size: 2 } }, 900);
     const imgFill = snapshotWith(viewer, { bg: RP_BG, zoom: RP_ZOOM, view: 'home', topBold: true, opt: { points: true, fill: true, top: true, colorMode: 0, fillAlpha: 1 }, drop: fullDrop }, 900);
     const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, zoom: 0.88, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
-    G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(true);
+    G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(true); Z.draw(true);
     const png = id => $(id).toDataURL('image/png');
+    const hayZonas = Z.applied(u).length > 0, imgZona = hayZonas ? png('cvZona') : ''; Z.draw();
     const custom = u.opts.planeMode === 'custom', imgTope = custom ? png('cvTope') : '';
     const topeNota = `<div class="rp-note">Lámina y contorno azul: tope máximo de llenado${custom ? ' <b>delimitado a mano</b>' : ''}.</div>`;
     T.draw();
@@ -1292,12 +1303,14 @@
           ${tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde')}
           ${tr('Medición manual (flexómetro)', m ? fmt(m) + ' m³ · diferencia ' + sgnPct(d) : '—')}
           ${tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}
-          ${tr('Tope de llenado', criterio(u.opts))}</table></div>` : ''}
+          ${tr('Tope de llenado', criterio(u.opts))}${hayZonas ? tr('Zonas en planta', Z.text(u)) : ''}</table></div>` : ''}
         <div class="rp-box"><h3>Modelo 3D del volco (nube de puntos LiDAR)</h3>${imgVolco ? `<img class="rp-img" src="${imgVolco}">${topeNota}` : '—'}</div>
         <div class="rp-box"><h3>Modelo 3D con llenado asignado (${fmt(F.pct, 0)} % · ${fmt(F.volume)} m³)</h3>${imgFill ? `<img class="rp-img" src="${imgFill}">${topeNota}` : '—'}</div>
         <div class="rp-box rp-full ${tm ? '' : 'rp-break'}"><h3>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo · rayado = volumen muerto)</h3><img class="rp-img rp-w" src="${png('cvPlan')}"></div>
         <div class="rp-box"><h3>Corte longitudinal (centro): compuerta → frente</h3><img class="rp-img rp-w" src="${png('cvLong')}"></div>
         <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
+        ${hayZonas ? `<div class="rp-box rp-full"><h3>Zonas delimitadas en planta (color = altura del fondo escaneado)</h3><img class="rp-img rp-w" src="${imgZona}">
+          <div class="rp-note">${esc(Z.describe(u))}. ${s.excludedArea > 0 ? `El material pegado no se cuenta: su fondo se reconstruyó con el piso de alrededor y la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba.` : ''}</div></div>` : ''}
         ${custom ? `<div class="rp-box rp-full"><h3>Tope máximo de llenado personalizado (vista lateral: compuerta → frente)</h3><img class="rp-img rp-w" src="${imgTope}">
           <div class="rp-note">Puntos del tope (distancia desde la compuerta → altura sobre el piso): ${u.opts.topNodes.map(n => `${fmt(n[0])} m → ${fmt(n[1])} m`).join(' · ')}. Entre puntos el tope es recto; de lado a lado es horizontal respecto al piso.</div></div>` : ''}
         <div class="rp-box rp-full"><h3>Volumen muerto: cajón del gato hidráulico</h3>
@@ -1353,10 +1366,10 @@
     };
     const T = total(), s = rec.summary, v = vigOf(f.fecha), mt = manualTotal(f, S.tipo), d = mt ? (s.volume - mt) / mt * 100 : null, peso = pesoInfo(f, T.volume, s.volume);
     // gráficos 2D: se abren y redibujan aunque la sección "Planta y cortes" esté plegada
-    const cuts = $('cutsBox'), wasOpen = cuts.open, tb = $('topeBox'), tbOpen = tb.open; cuts.open = true; tb.open = true;
+    const cuts = $('cutsBox'), wasOpen = cuts.open, tb = $('topeBox'), tbOpen = tb.open, zb = $('zonaBox'), zbOpen = zb.open; cuts.open = true; tb.open = true; zb.open = true;
     const parts = us.map((u, i) => unitReport(i, f));
     drawTrain(); const imgTrain = tm ? $('cvTrain').toDataURL('image/png') : '';
-    selectUnit(keep); cuts.open = wasOpen; tb.open = tbOpen;
+    selectUnit(keep); cuts.open = wasOpen; tb.open = tbOpen; zb.open = zbOpen;
     const F = us[0].fill, cfg = S.cfg, logo = await logoData() || 'logo-ccsn.png', fotos = rec.photos || [];
     $('report').innerHTML = (cfg.rpFormato ? formatoOficial(f, firmas, logo, tm) : '') + `
       <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>Reporte de cubicación · ${esc(claseName(f, S.tipo))} · LiDAR</h1>
@@ -1384,7 +1397,7 @@
           tr('Medición manual (flexómetro)', f.volManual ? fmt(f.volManual) + ' m³' + (f.largo ? ` (${fmt(f.largo)} × ${fmt(f.ancho)} × ${fmt(f.alto)} m)` : '') : '—') +
           tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d)) +
           tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`) +
-          tr('Tope de llenado', criterio(us[0].opts))}
+          tr('Tope de llenado', criterio(us[0].opts)) + (Z.applied(us[0]).length ? tr('Zonas en planta', Z.text(us[0])) : '')}
           ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table>
           ${us.map((u, i) => u.recalc ? `<div class="rp-note rp-aviso">⚠ ${esc(recalcTxt(u, tm ? UNAME[i] + ': ' : ''))}</div>` : '').join('')}</div>
         ${tm ? `<div class="rp-box rp-full"><h3>Esquema del tráiler y llenado asignado</h3><img class="rp-img rp-w" src="${imgTrain}"></div>` : ''}

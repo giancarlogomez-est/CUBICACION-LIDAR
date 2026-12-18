@@ -93,6 +93,19 @@ if (scans.length >= 2) {
   let threw = false; try { Cubicaje.splitDual(a.cloud); } catch (e) { threw = true; console.log('  un solo volco → ' + e.message); }
   check('un escaneo con un solo volco no se separa', threw);
 }
+// Zonas en planta: material pegado (no resta) y límite de altura por zona
+{
+  const { cloud, capture, r } = scans[0], G = r.geom, len = G.lFront - G.lMin;
+  console.log('\nZonas en planta · ' + capture.name);
+  const sq = (d0, d1, w0, w1) => [[d0, w0], [d1, w0], [d1, w1], [d0, w1]];
+  const a = Cubicaje.analyze(cloud, { zones: [{ t: 'mat', p: sq(2, 3, -0.5, 0.5) }] });
+  check('zona de material sobre piso limpio casi no cambia la capacidad (±0,3 %)', Math.abs(a.volume / r.volume - 1) < 0.003, `${f3(a.volume)} vs ${f3(r.volume)}`);
+  const hz = r.depthCenter - 0.3, b = Cubicaje.analyze(cloud, { zones: [{ t: 'top', h: hz, p: sq(2, 3, -0.5, 0.5) }] });
+  check('límite de altura 30 cm bajo el borde en 1 m² resta ≈ 0,30 m³ (±0,05)', Math.abs(r.volume - b.volume - 0.30) < 0.05, f3(r.volume - b.volume));
+  const c = Cubicaje.analyze(cloud, { zones: [{ t: 'mat', p: sq(len - 1.6, len + 0.5, -2, 2) }] });
+  check('el cajón del pistón no se borra aunque quede dentro de una zona de material', Math.abs(c.breakdown.dead - r.breakdown.dead) < 0.05 && c.volume < r.volume + 0.6, `muerto ${f3(-c.breakdown.dead)} vs ${f3(-r.breakdown.dead)} · ${f3(c.volume)}`);
+  check('zonas inválidas se ignoran', Cubicaje.cleanZones([{ t: 'mat', p: [[0, 0], [1, 1]] }, { t: 'top', p: sq(0, 1, 0, 1) }, null]).length === 0);
+}
 // Recalcular un registro guardado con su nube reducida (sin el escaneo): mismo resultado dentro de ±1,5 %
 {
   const { cloud, capture, r } = scans[0];

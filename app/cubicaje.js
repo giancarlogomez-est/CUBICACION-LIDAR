@@ -213,6 +213,10 @@
     limitTailgate: false,    // limitar el llenado a la altura de la compuerta si es más baja
     cell: 0.02,              // tamaño de celda de integración (m)
     deadZone: true,          // excluir el cajón del pistón (volumen muerto)
+    zones: null,             // zonas dibujadas en planta: [{ t, h, p: [[d, w], …] }] · d = distancia desde la compuerta (geom.lMin),
+                             // w = distancia al eje del volco (geom.wcc, + = derecha), en m.
+                             //   t = 'mat': material pegado → sus puntos no cuentan; el fondo se reconstruye con el piso de alrededor
+                             //   t = 'top': en la zona el llenado no pasa de h metros sobre el piso
   };
 
   function analyze(cloud, userOpts) {
@@ -453,13 +457,26 @@
     for (let i = 0; i < count; i++) { const c = cellOf[i]; if (c >= 0) hs[fillPos[c]++] = H[i]; }
     const bottom = new Float32Array(NC).fill(NaN), mask = new Uint8Array(NC), top = new Float32Array(NC), fillTop = new Float32Array(NC);
     let maskN = 0, holeN = 0, overhangN = 0;
+    // Zonas dibujadas en planta: bit 1 = material pegado, bit 2 = tope propio de la zona
+    const zones = cleanZones(opts.zones); opts.zones = zones.length ? zones : null;
+    const zone = new Uint8Array(NC), zTop = new Float32Array(NC).fill(Infinity); let anyMat = false;
+    for (const z of zones) {
+      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]);
+      const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
+      const iw0 = Math.max(0, Math.floor((Math.min(...ws) + wcc - gw0) / cs)), iw1 = Math.min(NW - 1, Math.ceil((Math.max(...ws) + wcc - gw0) / cs));
+      for (let il = il0; il <= il1; il++) for (let iw = iw0; iw <= iw1; iw++) {
+        if (!inPoly(z.p, gl0 + (il + 0.5) * cs - lMin, gw0 + (iw + 0.5) * cs - wcc)) continue;
+        const c = il * NW + iw;
+        if (z.t === 'top') { zone[c] |= 2; zTop[c] = Math.min(zTop[c], z.h); } else { zone[c] |= 1; anyMat = true; }
+      }
+    }
     for (let il = 0; il < NL; il++) for (let iw = 0; iw < NW; iw++) {
       const c = il * NW + iw, l = gl0 + (il + 0.5) * cs, w = gw0 + (iw + 0.5) * cs;
-      top[c] = fillTop[c] = fillAt(l, w);
+      top[c] = fillTop[c] = Math.min(fillAt(l, w), zTop[c]);
       if (l < lTail || l > lFront || w < wLeft(l) || w > wRight(l)) continue;
       mask[c] = 1; maskN++;
       const a = cnt[c], b = cnt[c + 1];
-      if (b - a < 3) { holeN++; continue; }
+      if (b - a < 3) { if (!(zone[c] & 1)) holeN++; continue; }
       const v = hs.subarray(a, b).sort();
       // Fondo = la capa DENSA más baja (≥ 15 % de los puntos en 3 cm). Así se ignoran puntos
       // sueltos espurios bajo el piso (reflejos del LiDAR). Si no hay capa densa (columna
@@ -476,6 +493,7 @@
         e = 0; while (e < v.length && v[e] <= v0 + 0.05) e++;
         bottom[c] = v[Math.floor((e - 1) / 2)];
       }
+      if (zone[c] & 1) continue;      // material pegado: no define salientes
       // Pared que sobresale por encima (abombamiento): hueco vacío ≥ 8 cm y luego una
       // superficie con al menos 3 puntos → el espacio útil termina en esa superficie
       for (let k = e; k < v.length - 3; k++) {
@@ -486,16 +504,17 @@
       }
     }
     // Rellenar huecos sin datos por difusión desde vecinos
+    const filled = new Uint8Array(NC);
+    const diffuse = skip => {      // skip: celdas que no sirven de apoyo (cajón del pistón)
     let pending = [];
     for (let c = 0; c < NC; c++) if (mask[c] && isNaN(bottom[c])) pending.push(c);
-    const filled = new Uint8Array(NC);
     for (let guard = 0; pending.length && guard < 500; guard++) {
       const next = [], upd = [];
       for (const c of pending) {
         const il = Math.floor(c / NW), iw = c % NW; let s = 0, n = 0;
         for (const [dl, dw] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
           const jl = il + dl, jw = iw + dw; if (jl < 0 || jl >= NL || jw < 0 || jw >= NW) continue;
-          const d = jl * NW + jw; if (mask[d] && !isNaN(bottom[d])) { s += bottom[d]; n++; }
+          const d = jl * NW + jw; if (mask[d] && !isNaN(bottom[d]) && !(skip && skip[d])) { s += bottom[d]; n++; }
         }
         if (n) upd.push([c, s / n]); else next.push(c);
       }
@@ -504,6 +523,8 @@
       pending = next;
     }
     for (const c of pending) { bottom[c] = 0; filled[c] = 1; }
+    };
+    diffuse();
 
     // --- 9b. Volumen muerto: cajón del pistón en el frente.
     //  Se detecta como un bloque elevado sobre el piso, lejos de las paredes laterales, en el
@@ -611,6 +632,33 @@
       }
     }
 
+    // Material pegado: el fondo reconstruido se suaviza (media de vecinos) y nunca queda por encima de lo escaneado
+    // (después del cajón del pistón, que se detecta con lo escaneado y nunca se trata como material)
+    let exclVol = 0, exclArea = 0, raw = null;
+    if (anyMat) {
+      raw = bottom.slice();
+      const zc = [];
+      for (let c = 0; c < NC; c++) { if (dead[c]) zone[c] &= ~1; else if (mask[c] && (zone[c] & 1)) { zc.push(c); bottom[c] = NaN; } }
+      const wasFilled = filled.slice(); diffuse(dead);
+      const tmp = new Float32Array(zc.length);
+      for (let it = 0; it < 80; it++) {
+        zc.forEach((c, k) => {
+          const il = Math.floor(c / NW), iw = c % NW; let s = 0, n = 0;
+          for (const [dl, dw] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const jl = il + dl, jw = iw + dw; if (jl < 0 || jl >= NL || jw < 0 || jw >= NW) continue;
+            const d = jl * NW + jw; if (mask[d] && !dead[d]) { s += bottom[d]; n++; }
+          }
+          tmp[k] = n ? s / n : bottom[c];
+        });
+        zc.forEach((c, k) => { bottom[c] = tmp[k]; });
+      }
+      for (const c of zc) {
+        if (wasFilled[c]) continue;      // sin puntos en el escaneo: queda como zona interpolada
+        filled[c] = 0; bottom[c] = Math.min(bottom[c], raw[c]);
+        exclVol += Math.max(0, Math.min(raw[c], top[c]) - Math.min(bottom[c], top[c])) * cs * cs; exclArea += cs * cs;
+      }
+    }
+
     let vol = 0, area = 0, depthSum = 0;
     const depth = new Float32Array(NC).fill(NaN);
     // Desglose frente a una caja rectangular (piso plano, ancho medido en el borde)
@@ -619,7 +667,7 @@
     for (let il = 0; il < NL; il++) for (let iw = 0; iw < NW; iw++) {
       const c = il * NW + iw; if (!mask[c]) continue;
       const l = gl0 + (il + 0.5) * cs, w = gw0 + (iw + 0.5) * cs;
-      const fTop = fillAt(l, w);
+      const fTop = fillTop[c];
       const inBox = w >= wLeftTop(l) && w <= wRightTop(l);
       if (inBox) { bd.box += fTop * A2; bd.boxArea += A2; } else bd.bulge += fTop * A2;
       const d = Math.max(0, top[c] - bottom[c]); depth[c] = d;
@@ -666,11 +714,12 @@
       rimHeightFront: rimAt(lFront, (wLeft(lFront) + wRight(lFront)) / 2),
       pitchDeg: pitch, rollDeg: roll,
       holePct: 100 * holeN / Math.max(1, maskN),
+      excludedVolume: exclVol, excludedArea: exclArea,      // material pegado que se dejó de contar
       overhangPct: 100 * overhangN / Math.max(1, maskN),
       rimInliers: rimIn.length, rimSamples: rimL.length, rimRms: Math.sqrt(rimResid.reduce((s, v) => s + v * v, 0) / Math.max(1, rimResid.length)),
       opts, points: count,
       // para visualización
-      grid: { NW, NL, cs, gw0, gl0, depth, mask, filled, bottom, top, fillTop, dead },
+      grid: { NW, NL, cs, gw0, gl0, depth, mask, filled, bottom, top, fillTop, dead, zone: zones.length ? zone : null, raw },
       geom: { lTail, lFront, leftLine, rightLine, wcc, lMin, lMax, wMin, wMax, rimC, offset, levelY, deadRect,
         frontTop: topHi, tailTop },
       rim: { L: rimL, W: rimW, H: rimH, inliers: rimIn },
@@ -679,6 +728,25 @@
       frame: { p0, dirW, dirL, nUp },
       fillAt, wLeft, wRight,
     };
+  }
+
+  // ---------------------------------------------------------------- zonas en planta
+  /** Zonas válidas: polígono de 3 puntos o más; las de tope necesitan su altura */
+  function cleanZones(list) {
+    return (Array.isArray(list) ? list : []).map(z => {
+      const top = !!z && z.t === 'top';
+      return { t: top ? 'top' : 'mat', h: top ? +z.h : null,
+        p: (z && Array.isArray(z.p) ? z.p : []).map(q => [+q[0], +q[1]]).filter(q => isFinite(q[0]) && isFinite(q[1])) };
+    }).filter(z => z.p.length >= 3 && (z.t === 'mat' || (isFinite(z.h) && z.h > 0.05 && z.h < 5)));
+  }
+  /** ¿El punto (x, y) está dentro del polígono p? */
+  function inPoly(p, x, y) {
+    let inside = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const a = p[i], b = p[j];
+      if ((a[1] > y) !== (b[1] > y) && x < a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])) inside = !inside;
+    }
+    return inside;
   }
 
   // ---------------------------------------------------------------- tope personalizado
@@ -846,5 +914,5 @@
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function norm(a) { return Math.hypot(a[0], a[1], a[2]); }
 
-  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, zipIndex, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, cleanNodes, topProfile, DEFAULTS };
+  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, zipIndex, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, cleanNodes, topProfile, cleanZones, inPoly, DEFAULTS };
 })(window);

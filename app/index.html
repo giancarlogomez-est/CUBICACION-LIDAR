@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.10.1">
+<link rel="stylesheet" href="estilos.css?v=2.11.0">
 </head>
 <body>
 <header class="top">
@@ -285,6 +285,27 @@
             </div>
           </div>
         </details>
+        <details class="cuts" id="zonaBox" open>
+          <summary>Zonas en planta: material pegado y límites de altura</summary>
+          <div class="topebar">
+            <span class="topemode" id="zonaMode"></span>
+            <button class="small" id="btnZonaMat" title="Marca en planta una zona con material pegado: sus puntos no cuentan y no resta volumen">＋ Material pegado</button>
+            <button class="small" id="btnZonaTop" title="Marca en planta una zona donde el llenado no puede pasar de cierta altura">＋ Límite de altura</button>
+            <button class="small" id="btnZonaClear" title="Quita todas las zonas">Quitar todas</button>
+          </div>
+          <figure>
+            <figcaption id="zonaHelp"></figcaption>
+            <canvas id="cvZona" height="300"></canvas>
+          </figure>
+          <div class="topefoot">
+            <table class="topetbl" id="zonaTbl"></table>
+            <div class="topeact">
+              <span id="zonaInfo"></span>
+              <button class="small hidden" id="btnZonaCancel">Descartar cambios</button>
+              <button class="primary hidden" id="btnZonaApply">Aplicar y recalcular</button>
+            </div>
+          </div>
+        </details>
         <details class="cuts" id="cutsBox" open>
           <summary>Planta y cortes</summary>
           <figure>
@@ -475,14 +496,15 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.10.1"></script>
-<script src="estado.js?v=2.10.1"></script>
-<script src="registro.js?v=2.10.1"></script>
-<script src="visor3d.js?v=2.10.1"></script>
-<script src="graficos.js?v=2.10.1"></script>
-<script src="tope.js?v=2.10.1"></script>
-<script src="nube.js?v=2.10.1"></script>
-<script src="app.js?v=2.10.1"></script>
-<script src="pwa.js?v=2.10.1"></script>
+<script src="cubicaje.js?v=2.11.0"></script>
+<script src="estado.js?v=2.11.0"></script>
+<script src="registro.js?v=2.11.0"></script>
+<script src="visor3d.js?v=2.11.0"></script>
+<script src="graficos.js?v=2.11.0"></script>
+<script src="tope.js?v=2.11.0"></script>
+<script src="zonas.js?v=2.11.0"></script>
+<script src="nube.js?v=2.11.0"></script>
+<script src="app.js?v=2.11.0"></script>
+<script src="pwa.js?v=2.11.0"></script>
 </body>
 </html>

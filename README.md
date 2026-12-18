@@ -65,6 +65,7 @@ app/
   visor3d.js      visor 3D WebGL
   graficos.js     planta, cortes, volumen muerto y mapa de estado (canvas 2D)
   tope.js         editor del tope máximo de llenado (vista lateral)
+  zonas.js        editor de zonas en planta (material pegado, límite de altura)
   estilos.css
   pwa.js          app instalable: registra sw.js, botón Instalar y aviso de versión nueva
   sw.js           service worker (uso sin internet); VERSION = versión publicada
