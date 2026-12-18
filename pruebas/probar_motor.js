@@ -126,6 +126,16 @@ if (scans.length >= 2) {
       && limpio.adjust.length === 1 && limpio.adjust[0].kind === 'del' && Math.abs(limpio.adjust[0].dv - (limpio.volume - sucio.volume)) < 0.005,
       `con el objeto ${f3(sucio.volume)} · limpio ${f3(limpio.volume)} · original ${f3(r.volume)} · ${limpio.removedManual} puntos quitados`);
   }
+  // devolver puntos: una zona montada sobre la pared izquierda devuelve lo escaneado fuera del contorno automático
+  {
+    const lm = (G.lTail + G.lFront) / 2, wl = G.leftLine[0] + G.leftLine[1] * lm - G.wcc, d = lm - G.lMin;
+    const kp = Cubicaje.analyze(cloud, { zones: [{ t: 'keep', p: sq(d - 0.5, d + 0.5, wl - 0.2, wl + 0.1) }] });
+    const a = kp.adjust[0];
+    check('devolver puntos: la zona sobre la pared agrega celdas y su efecto coincide con el cambio de capacidad', kp.restoredPoints > 0 && kp.restoredArea > 0.01 && a.kind === 'keep'
+      && a.dv >= 0 && a.dv < 0.15 && Math.abs(kp.volume - r.volume - a.dv) < 0.002, `+${f3(a.dv)} m³ · ${kp.restoredPoints} puntos · ${f3(kp.restoredArea)} m²`);
+    const kin = Cubicaje.analyze(cloud, { zones: [{ t: 'keep', p: sq(2, 3, -0.5, 0.5) }] });
+    check('devolver puntos: una zona dentro del volco no cambia nada', Math.abs(kin.volume - r.volume) < 1e-6 && kin.restoredPoints === 0, f3(kin.volume));
+  }
   const sw = Cubicaje.analyze(cloud, { swapEnds: true });
   check('frente y compuerta a mano: se invierten los extremos y se informa el cambio', sw.opts.swapEnds === true && Math.abs(sw.length - r.length) < 0.05 && Math.abs(sw.frontTop - r.tailTop) < 0.05
     && sw.adjust.length === 1 && sw.adjust[0].kind === 'ends' && Math.abs(sw.adjust[0].dv - (sw.volume - r.volume)) < 0.005, `${f3(sw.volume)} vs ${f3(r.volume)} · frente ${f3(sw.frontTop)} / compuerta ${f3(sw.tailTop)}`);
