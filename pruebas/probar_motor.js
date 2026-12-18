@@ -146,6 +146,9 @@ if (scans.length >= 2) {
     check('contorno a mano: frente 30 cm más corto mide menos y el ajuste coincide', corto.volume < r.volume - 0.3 && Math.abs(corto.length - (r.length - 0.3)) < 0.001 && Math.abs(a.dv - (corto.volume - r.volume)) < 1e-6 && a.area < -0.5,
       `${f3(corto.volume)} (${f3(a.dv)} m³ · ${f3(a.area)} m²)`);
   }
+  // muerto con corte transversal trapezoidal: 1 m de largo a 0,8 m, costados inclinados → sección 0,6 m²
+  const tw = Cubicaje.analyze(cloud, { zones: [{ t: 'dead', p: [[2, -0.5], [3, -0.5], [3, 0.5], [2, 0.5]], prof: [[2, 0.8], [3, 0.8]], profW: [[-0.5, 0], [-0.25, 0.8], [0.25, 0.8], [0.5, 0]] }] });
+  check('volumen muerto con corte transversal trapezoidal resta ≈ 0,60 m³ (±0,04)', Math.abs(r.volume - tw.volume - 0.60) < 0.04 && Math.abs(tw.adjust[0].dv + 0.60) < 0.04, f3(r.volume - tw.volume));
   const sw = Cubicaje.analyze(cloud, { swapEnds: true });
   check('frente y compuerta a mano: se invierten los extremos y se informa el cambio', sw.opts.swapEnds === true && Math.abs(sw.length - r.length) < 0.05 && Math.abs(sw.frontTop - r.tailTop) < 0.05
     && sw.adjust.length === 1 && sw.adjust[0].kind === 'ends' && Math.abs(sw.adjust[0].dv - (sw.volume - r.volume)) < 0.005, `${f3(sw.volume)} vs ${f3(r.volume)} · frente ${f3(sw.frontTop)} / compuerta ${f3(sw.tailTop)}`);

@@ -847,6 +847,9 @@
       if (prof && prof.length < 2) prof = null;
       const out = { t, h: top ? +z.h : dead ? Math.max(0, ...(prof || p).map(q => q[prof ? 1 : 2])) : null, p };
       if (prof) out.prof = prof;
+      // perfil transversal del sólido: [[w, h], …] (w desde el eje del volco); recorta al longitudinal
+      const profW = prof && Array.isArray(z.profW) ? z.profW.map(n => [+n[0], +n[1]]).filter(n => isFinite(n[0]) && isFinite(n[1]) && n[1] >= 0 && n[1] < 5).sort((a, b) => a[0] - b[0]) : null;
+      if (profW && profW.length > 1) out.profW = profW;
       if (t === 'lim' && p.length === 4) {      // los dos puntos de cada extremo comparten la distancia
         const d0 = (p[0][0] + p[3][0]) / 2, d1 = (p[1][0] + p[2][0]) / 2; p[0][0] = p[3][0] = d0; p[1][0] = p[2][0] = d1;
       }
@@ -856,7 +859,10 @@
   }
   /** Altura del sólido de una zona 'dead' en (d, w): plano de mínimos cuadrados por sus puntos, sin salirse de sus alturas */
   function zonePlane(z) {
-    if (z.prof && z.prof.length) return d => topProfile(z.prof, d);      // perfil dibujado en el corte longitudinal
+    if (z.prof && z.prof.length) {      // perfil dibujado en el corte longitudinal y, si lo hay, en el transversal: vale el menor
+      const pw = z.profW && z.profW.length > 1 ? z.profW : null;
+      return (d, w) => pw ? Math.min(topProfile(z.prof, d), topProfile(pw, w)) : topProfile(z.prof, d);
+    }
     const hs = z.p.map(q => q[2]), lo = Math.min(...hs), hi = Math.max(...hs);
     if (hi - lo < 1e-4) return () => hi;
     const md = z.p.reduce((a, q) => a + q[0], 0) / z.p.length, mw = z.p.reduce((a, q) => a + q[1], 0) / z.p.length;

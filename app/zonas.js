@@ -20,7 +20,7 @@
     const DEAD_H = 0.5;        // altura inicial de una zona de volumen muerto (m)
     const H_SCALE = 0.30;      // altura del fondo que corresponde al color más oscuro (m)
     let zones = [];            // zonas en edición
-    let dirty = false, forUnit = null, sel = -1, tool = null, drag = null, plot = null, bg = null, alt = null, adrag = -1;
+    let dirty = false, forUnit = null, sel = -1, tool = null, drag = null, plot = null, bg = null, alt = null, adrag = -1, aside = 'L';
 
     const r2 = v => Math.round(v * 100) / 100;
     const hidden = i => !!zones[i].done && i !== sel;      // zona de puntos ya aplicada y no seleccionada
@@ -31,8 +31,15 @@
       const b = box(z), f = z.p[0].length > 2 ? Cubicaje.zonePlane({ p: z.p }) : () => z.h || DEAD_H, wm = (b.w0 + b.w1) / 2;
       return [[r2(b.d0), r2(f(b.d0, wm))], [r2(b.d1), r2(f(b.d1, wm))]];
     }
+    /** Perfil transversal de una zona de volumen muerto; mientras sea plano acompaña a la altura máxima del longitudinal */
+    function ensureW(z) {
+      const b = box(z), hm = Math.max(...z.prof.map(n => n[1]));
+      if (!Array.isArray(z.profW) || z.profW.length < 2) z.profW = [[r2(b.w0), hm], [r2(b.w1), hm]];
+      else if (z.profW.every(n => Math.abs(n[1] - z.profW[0][1]) < 0.005)) z.profW.forEach(n => { n[1] = hm; });
+      return z.profW;
+    }
     const profTxt = (z, G) => profOf(z).map(n => `${fmt(Math.max(0, n[0] + G.lMin - G.lTail))} m → ${fmt(n[1])} m`).join(' · ');
-    const copy = list => (list || []).map(z => Object.assign({ t: z.t, h: z.h, p: z.p.map(q => q.slice()), prof: z.t === 'dead' ? profOf(z) : undefined }, z.t === 'del' ? { h0: z.h0, h1: z.h1 } : {}));
+    const copy = list => (list || []).map(z => Object.assign({ t: z.t, h: z.h, p: z.p.map(q => q.slice()), prof: z.t === 'dead' ? profOf(z) : undefined, profW: z.t === 'dead' && Array.isArray(z.profW) ? z.profW.map(n => n.slice()) : undefined }, z.t === 'del' ? { h0: z.h0, h1: z.h1 } : {}));
     const rango = z => (z.h0 <= -0.5 && z.h1 >= 9 ? 'toda la altura' : `entre ${fmt(z.h0)} y ${fmt(z.h1)} m de altura`);
     const applied = u => (u.opts && Array.isArray(u.opts.zones) ? u.opts.zones : []);
     const area = z => { let a = 0; z.p.forEach((q, i) => { const n = z.p[(i + 1) % z.p.length]; a += q[0] * n[1] - n[0] * q[1]; }); return Math.abs(a) / 2; };
@@ -125,34 +132,41 @@
       tb.querySelectorAll('select').forEach(s => s.addEventListener('change', () => {
         const z = zones[+s.dataset.i]; z.t = s.value; sel = +s.dataset.i;
         z.h = z.t === 'top' ? defTop(u) : z.t === 'dead' ? DEAD_H : null;
-        z.p = z.p.map(q => [q[0], q[1]]); z.prof = undefined; if (z.t === 'dead') z.prof = profOf(z);
+        z.p = z.p.map(q => [q[0], q[1]]); z.prof = undefined; z.profW = undefined; if (z.t === 'dead') z.prof = profOf(z);
         if (z.t === 'del') { z.h0 = -0.5; z.h1 = 9; } else { delete z.h0; delete z.h1; } touch();
       }));
       tb.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
         const v = parseFloat(inp.value), z = zones[+inp.dataset.i];
         if (inp.dataset.k) { if (isFinite(v)) { z[inp.dataset.k] = r2(v); if (z.h1 <= z.h0) z.h1 = r2(z.h0 + 0.05); } sel = +inp.dataset.i; touch(); return; }
-        if (isFinite(v)) { z.h = r2(Math.max(z.t === 'dead' ? 0.02 : 0.1, Math.min(4, v))); if (z.t === 'dead') z.prof.forEach(n => { n[1] = z.h; }); }
+        if (isFinite(v)) { z.h = r2(Math.max(z.t === 'dead' ? 0.02 : 0.1, Math.min(4, v))); if (z.t === 'dead') { z.prof.forEach(n => { n[1] = z.h; }); z.profW = undefined; } }
         sel = +inp.dataset.i; touch();
       }));
       tb.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { zones.splice(+b.dataset.del, 1); sel = -1; touch(); }));
       tb.querySelectorAll('[data-sel]').forEach(b => b.addEventListener('click', () => { sel = sel === +b.dataset.sel ? -1 : +b.dataset.sel; draw(); renderTable(); }));
     }
-    /** Puntos del perfil en altura de la zona de volumen muerto seleccionada */
+    /** Coordenadas de la zona seleccionada: puntos en planta y, si es volumen muerto, sus dos perfiles en altura */
     function renderPts() {
-      const tb = $('zonaPts'), z = zones[sel];
-      if (!z || z.t !== 'dead') { tb.innerHTML = ''; return; }
-      const dis = ctx.canEdit() ? '' : ' disabled', G = ctx.unit().geom, off = G.lMin - G.lTail;
-      tb.innerHTML = `<tr><th colspan="4">Zona ${sel + 1} · perfil en altura del volumen muerto (0 = a ras del piso)</th></tr>
-        <tr><th>Punto</th><th>Distancia desde la compuerta (m)</th><th>Altura sobre el piso (m)</th><th></th></tr>` +
-        z.prof.map((n, k) => `<tr><td>${k + 1}</td><td><input type="number" step="0.05" data-k="${k}" data-c="0" value="${(n[0] + off).toFixed(2)}"${dis}></td>
-          <td><input type="number" step="0.01" min="0" data-k="${k}" data-c="1" value="${n[1].toFixed(2)}"${dis}></td>
-          <td><button class="small" data-pdel="${k}" title="Quitar punto"${dis}${z.prof.length < 3 ? ' disabled' : ''}>×</button></td></tr>`).join('');
-      tb.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
-        const v = parseFloat(inp.value), n = z.prof[+inp.dataset.k];
-        if (isFinite(v)) { if (+inp.dataset.c === 0) n[0] = r2(v - off); else n[1] = r2(Math.max(0, Math.min(4, v))); z.prof.sort((a, b) => a[0] - b[0]); }
-        touch();
-      }));
-      tb.querySelectorAll('[data-pdel]').forEach(b => b.addEventListener('click', () => { z.prof.splice(+b.dataset.pdel, 1); touch(); }));
+      const z = zones[sel], u = ctx.unit(), tP = $('zonaPtsP'), tL = $('zonaPts'), tW = $('zonaPtsW');
+      tP.innerHTML = tL.innerHTML = tW.innerHTML = ''; if (!z || !u) return;
+      const dis = ctx.canEdit() ? '' : ' disabled', G = u.geom, offD = G.lMin - G.lTail, offW = G.wcc - u.wLeft((G.lTail + G.lFront) / 2);
+      const DC = 'Distancia desde la compuerta (m)', WC = 'Distancia desde el costado izquierdo (m)', HC = 'Altura sobre el piso (m)';
+      const fill = (tb, title, cols, pts, offs, minN, after) => {
+        tb.innerHTML = `<tr><th colspan="4">${title}</th></tr><tr><th>Punto</th><th>${cols[0]}</th><th>${cols[1]}</th><th></th></tr>` +
+          pts.map((n, k) => `<tr><td>${k + 1}</td><td><input type="number" step="0.05" data-k="${k}" data-c="0" value="${(n[0] + offs[0]).toFixed(2)}"${dis}></td>
+            <td><input type="number" step="${cols[1] === HC ? '0.01' : '0.05'}" data-k="${k}" data-c="1" value="${(n[1] + offs[1]).toFixed(2)}"${dis}></td>
+            <td><button class="small" data-pdel="${k}" title="Quitar punto"${dis}${pts.length <= minN ? ' disabled' : ''}>×</button></td></tr>`).join('');
+        tb.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
+          const v = parseFloat(inp.value), c = +inp.dataset.c, k = +inp.dataset.k;
+          if (isFinite(v)) { pts[k][c] = r2(v - offs[c]); after(k); }
+          touch();
+        }));
+        tb.querySelectorAll('[data-pdel]').forEach(b => b.addEventListener('click', () => { pts.splice(+b.dataset.pdel, 1); after(); touch(); }));
+      };
+      const hfix = pr => () => { pr.forEach(n => { n[1] = r2(Math.max(0, Math.min(4, n[1]))); }); pr.sort((a, b) => a[0] - b[0]); };
+      fill(tP, `Zona ${sel + 1} · puntos en planta`, [DC, WC], z.p, [offD, offW], z.t === 'lim' ? 4 : 3, k => { if (z.t === 'lim') { if (k != null) z.p[3 - k][0] = z.p[k][0]; fixLim(z); } });
+      if (z.t !== 'dead') return;
+      fill(tL, `Zona ${sel + 1} · perfil longitudinal del volumen muerto (0 = a ras del piso)`, [DC, HC], z.prof, [offD, 0], 2, hfix(z.prof));
+      fill(tW, `Zona ${sel + 1} · perfil transversal del volumen muerto`, [WC, HC], ensureW(z), [offW, 0], 2, hfix(z.profW));
     }
     /** Fondo escaneado a lo largo de la zona: en cada tramo de 2 cm, lo más alto que hay dentro de la zona (percentil 90) */
     function scanLine(u, z) {
@@ -187,7 +201,7 @@
       fig.classList.toggle('hidden', !show); alt = null; if (!show) return;
       const cv = $('cvZonaAlt'); if (!cv.clientWidth) return;
       $('zonaAltTxt').innerHTML = isDel ? '<b>Vista en altura de la limpieza.</b> Gris = nube de puntos dentro de la zona · morado = puntos que se quitan (franja entre las dos alturas de la tabla) · azul a trazos = nivel de llenado. Cambia <b>de / a</b> en la tabla para limpiar solo una franja de altura.'
-        : '<b>Vista en altura del volumen muerto.</b> Gris = nube de puntos dentro de la zona · marrón = fondo escaneado · azul a trazos = nivel de llenado · naranja = volumen que se resta. <b>Arrastra los puntos</b> para marcar dónde sube y baja; clic en la línea agrega un punto y doble clic lo quita (así se hace un trapecio: pie a 0, cara inclinada y techo plano).';
+        : '<b>Vista en altura del volumen muerto.</b> Gris = nube de puntos dentro de la zona · marrón = fondo escaneado · azul a trazos = nivel de llenado · naranja = volumen que se resta. <b>Arrastra los puntos</b> para marcar dónde sube y baja; clic en la línea agrega un punto y doble clic lo quita (así se hace un trapecio: pie a 0, cara inclinada y techo plano). El <b>corte transversal</b> se edita igual, para darle costados inclinados.';
       $('btnZonaScan').classList.toggle('hidden', isDel);
       const { ctx: c, w, h } = setupCanvas(cv), g = u.grid, G = u.geom, b = box(z), prof = isDel ? [[b.d0, 0], [b.d1, 0]] : z.prof, V = u.view, col = COL[z.t];
       const kc = Math.max(0, Math.min(g.NL - 1, Math.floor(((b.d0 + b.d1) / 2 + G.lMin - g.gl0) / g.cs))) * g.NW + Math.max(0, Math.min(g.NW - 1, Math.floor(((b.w0 + b.w1) / 2 + G.wcc - g.gw0) / g.cs)));
@@ -226,7 +240,7 @@
       c.setLineDash([3, 3]); c.lineWidth = 1; for (const d of [b.d0, b.d1]) { c.beginPath(); c.moveTo(X(d), pt); c.lineTo(X(d), h - pb); c.stroke(); } c.setLineDash([]);
       c.font = '700 11px Segoe UI'; c.textAlign = 'center';
       prof.forEach((n, k) => {
-        c.beginPath(); c.arc(X(n[0]), Y(n[1]), clean ? 4 : 6.5, 0, 7); c.fillStyle = k === adrag ? col : '#fff'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = col; c.stroke();
+        c.beginPath(); c.arc(X(n[0]), Y(n[1]), clean ? 4 : 6.5, 0, 7); c.fillStyle = k === adrag && aside === 'L' ? col : '#fff'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = col; c.stroke();
         c.fillStyle = '#1b2420'; c.fillText(fmt(n[1]) + ' m', Math.max(pl + 18, Math.min(wL - 28, X(n[0]))), Y(n[1]) - 11);
       });
       }
@@ -236,12 +250,27 @@
       c.strokeStyle = '#9aa39e'; c.lineWidth = 1; c.beginPath(); c.moveTo(tx0, Y(0)); c.lineTo(w - 8, Y(0)); c.stroke();
       c.fillStyle = 'rgba(55,62,58,0.30)'; const l0 = b.d0 + G.lMin, l1 = b.d1 + G.lMin, ua = u0 + G.wcc, ub = u1 + G.wcc;
       for (let k = 0; k < V.L.length; k += st) { const hh = V.H[k]; if (hh < 0 || hh > yMax || V.L[k] < l0 || V.L[k] > l1 || V.W[k] < ua || V.W[k] > ub) continue; c.fillStyle = inDel(V.L[k], V.W[k], hh) ? 'rgba(106,27,154,0.75)' : 'rgba(55,62,58,0.30)'; c.fillRect(XT(V.W[k] - G.wcc) - 0.6, Y(hh) - 0.6, 1.3, 1.3); }
-      c.globalAlpha = isDel ? 0.13 : 0.22; c.fillStyle = col; c.fillRect(XT(b.w0), Y(hMax), XT(b.w1) - XT(b.w0), Y(hLow) - Y(hMax)); c.globalAlpha = 1;
-      c.strokeStyle = col; c.lineWidth = 2; c.strokeRect(XT(b.w0), Y(hMax), XT(b.w1) - XT(b.w0), Y(hLow) - Y(hMax));
+      if (isDel) {
+        c.globalAlpha = 0.13; c.fillStyle = col; c.fillRect(XT(b.w0), Y(hMax), XT(b.w1) - XT(b.w0), Y(hLow) - Y(hMax)); c.globalAlpha = 1;
+        c.strokeStyle = col; c.lineWidth = 2; c.strokeRect(XT(b.w0), Y(hMax), XT(b.w1) - XT(b.w0), Y(hLow) - Y(hMax));
+      } else {      // perfil transversal editable; lo que resta es lo que queda bajo los dos perfiles
+        const pw = ensureW(z), ph = v => Math.min(hMax, Cubicaje.topProfile(pw, v));
+        const pol = [[b.w0, ph(b.w0)], ...pw.filter(n => n[0] > b.w0 && n[0] < b.w1).map(n => [n[0], Math.min(hMax, n[1])]), [b.w1, ph(b.w1)]];
+        c.beginPath(); c.moveTo(XT(b.w0), Y(0)); pol.forEach(n => c.lineTo(XT(n[0]), Y(n[1]))); c.lineTo(XT(b.w1), Y(0)); c.closePath();
+        c.globalAlpha = 0.22; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
+        c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); c.moveTo(XT(u0), Y(pw[0][1])); pw.forEach(n => c.lineTo(XT(n[0]), Y(n[1]))); c.lineTo(XT(u1), Y(pw[pw.length - 1][1])); c.stroke();
+        c.setLineDash([3, 3]); c.lineWidth = 1; for (const v of [b.w0, b.w1]) { c.beginPath(); c.moveTo(XT(v), pt); c.lineTo(XT(v), h - pb); c.stroke(); } c.setLineDash([]);
+        c.font = '700 11px Segoe UI'; c.textAlign = 'center';
+        pw.forEach((n, k) => {
+          c.beginPath(); c.arc(XT(n[0]), Y(n[1]), clean ? 4 : 6.5, 0, 7); c.fillStyle = k === adrag && aside === 'T' ? col : '#fff'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = col; c.stroke();
+          c.fillStyle = '#1b2420'; c.fillText(fmt(n[1]) + ' m', Math.max(tx0 + 18, Math.min(w - 26, XT(n[0]))), Y(n[1]) - 11);
+        });
+        c.textAlign = 'left'; c.font = '600 11px Segoe UI';
+      }
       c.strokeStyle = '#1f6feb'; c.lineWidth = 1; c.setLineDash([6, 4]); c.beginPath(); c.moveTo(tx0, Y(fillH)); c.lineTo(w - 8, Y(fillH)); c.stroke(); c.setLineDash([]);
       c.fillStyle = '#1b2420'; c.fillText('Corte transversal (izq. ← → der.)', tx0, 13);
       c.font = '11px Segoe UI'; c.fillStyle = '#4a554f'; c.fillText(isDel ? `ancho ${fmt(b.w1 - b.w0)} m · ${rango(z)}` : `ancho ${fmt(b.w1 - b.w0)} m · alto máx. ${fmt(hMax)} m`, tx0, h - 9);
-      if (!clean && !isDel) alt = { X, Y, D: px => x0 + (px - pl) / (wL - pl - 10) * (x1 - x0), H: py => (h - pb - py) / (h - pt - pb) * yMax, x0, x1, yMax, wL, z, sl: sl.map(p => [X(p[0]), Y(p[1]), p[0], p[1]]) };
+      if (!clean && !isDel) alt = { X, Y, D: px => x0 + (px - pl) / (wL - pl - 10) * (x1 - x0), H: py => (h - pb - py) / (h - pt - pb) * yMax, x0, x1, yMax, wL, z, XT, WT: px => u0 + (px - tx0) / (w - tx0 - 8) * (u1 - u0), u0, u1, sl: sl.map(p => [X(p[0]), Y(p[1]), p[0], p[1]]) };
     }
     /** Imágenes del perfil de cada zona de volumen muerto aplicada (para el informe) */
     function profiles(u) {
@@ -367,7 +396,7 @@
         if (v) { sel = v[0]; drag = { kind: 'vertex', k: v[1] }; }
         else if (ed && zones[ed[0]].t === 'lim') { sel = ed[0]; drag = { kind: 'side', e: ed[1] - 1, d, w, p0: zones[sel].p.map(q => q.slice()) }; }
         else if (ed) { sel = ed[0]; zones[sel].p.splice(ed[1], 0, [clampD(d), clampW(w)]); drag = { kind: 'vertex', k: ed[1] }; dirty = true; }
-        else { const i = hitInside(d, w); sel = i; if (i >= 0) drag = { kind: 'move', d, w, p0: zones[i].p.map(q => q.slice()), prof0: zones[i].prof ? zones[i].prof.map(n => n.slice()) : null }; }
+        else { const i = hitInside(d, w); sel = i; if (i >= 0) drag = { kind: 'move', d, w, p0: zones[i].p.map(q => q.slice()), prof0: zones[i].prof ? zones[i].prof.map(n => n.slice()) : null, profW0: zones[i].profW ? zones[i].profW.map(n => n.slice()) : null }; }
       }
       if (drag) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ } e.preventDefault(); }
       draw(); renderTable();
@@ -390,14 +419,15 @@
       }
       else if (drag.kind === 'vertex' && z.t === 'lim') { const k = drag.k; z.p[k][0] = clampD(d); z.p[k][1] = clampW(w); z.p[3 - k][0] = z.p[k][0]; fixLim(z); }
       else if (drag.kind === 'vertex') { z.p[drag.k][0] = clampD(d); z.p[drag.k][1] = clampW(w); }
-      else { z.p = drag.p0.map(q => [clampD(q[0] + d - drag.d), clampW(q[1] + w - drag.w)]); if (drag.prof0) { const sh = z.p[0][0] - drag.p0[0][0]; z.prof = drag.prof0.map(n => [r2(n[0] + sh), n[1]]); } }
+      else { z.p = drag.p0.map(q => [clampD(q[0] + d - drag.d), clampW(q[1] + w - drag.w)]); if (drag.prof0) { const sh = z.p[0][0] - drag.p0[0][0]; z.prof = drag.prof0.map(n => [r2(n[0] + sh), n[1]]); }
+        if (drag.profW0) { const sw = z.p[0][1] - drag.p0[0][1]; z.profW = drag.profW0.map(n => [r2(n[0] + sw), n[1]]); } }
       dirty = true; draw();
     });
     const endDrag = () => {
       if (!drag) return;
       if (drag.kind === 'new') {
         const z = zones[sel], dx = Math.abs(z.p[2][0] - z.p[0][0]), dy = Math.abs(z.p[2][1] - z.p[0][1]);
-        if (dx < 0.05 || dy < 0.05) { zones.splice(sel, 1); sel = -1; } else { dirty = true; if (z.t === 'dead') { z.prof = null; z.prof = scanProf(ctx.unit(), z) || profOf(z); } }      // un clic sin arrastrar no crea zona
+        if (dx < 0.05 || dy < 0.05) { zones.splice(sel, 1); sel = -1; } else { dirty = true; if (z.t === 'dead') { z.prof = null; z.profW = undefined; z.prof = scanProf(ctx.unit(), z) || profOf(z); } }      // un clic sin arrastrar no crea zona
         tool = null;
       }
       drag = null; draw(); renderTable();
@@ -412,23 +442,25 @@
     // ---- vista en altura: arrastrar los puntos del perfil, clic en la línea agrega, doble clic quita
     const ca = $('cvZonaAlt');
     const apos = e => { const r = ca.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    const ahit = (mx, my) => { let k = -1, best = 13; alt.z.prof.forEach((n, i) => { const d = Math.hypot(alt.X(n[0]) - mx, alt.Y(n[1]) - my); if (d < best) { best = d; k = i; } }); return k; };
+    const aprof = s => (s === 'T' ? alt.z.profW : alt.z.prof), aX = s => (s === 'T' ? alt.XT : alt.X), aD = s => (s === 'T' ? alt.WT : alt.D);
+    const sideOf = mx => (mx > alt.wL ? 'T' : 'L');      // L = corte longitudinal · T = corte transversal
+    const ahit = (s, mx, my) => { let k = -1, best = 13; aprof(s).forEach((n, i) => { const d = Math.hypot(aX(s)(n[0]) - mx, alt.Y(n[1]) - my); if (d < best) { best = d; k = i; } }); return k; };
     ca.addEventListener('pointerdown', e => {
       if (!alt || !ctx.canEdit()) return;
-      const [mx, my] = apos(e), pr = alt.z.prof; if (mx > alt.wL) return;
-      let k = ahit(mx, my);
+      const [mx, my] = apos(e), s = sideOf(mx), pr = aprof(s);
+      let k = ahit(s, mx, my);
       if (k < 0) {
-        const d = r2(alt.D(mx)), hl = Cubicaje.topProfile(pr, d); if (Math.abs(alt.Y(hl) - my) > 12) return;
+        const d = r2(aD(s)(mx)), hl = Cubicaje.topProfile(pr, d); if (Math.abs(alt.Y(hl) - my) > 12) return;
         pr.push([d, r2(hl)]); pr.sort((a, b) => a[0] - b[0]); k = pr.findIndex(n => n[0] === d); dirty = true;
       }
-      adrag = k; try { ca.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ } e.preventDefault(); draw(); renderTable();
+      aside = s; adrag = k; try { ca.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ } e.preventDefault(); draw(); renderTable();
     });
     ca.addEventListener('pointermove', e => {
       if (!alt) return; const [mx, my] = apos(e);
-      if (adrag < 0) { ca.style.cursor = ctx.canEdit() && mx <= alt.wL && ahit(mx, my) >= 0 ? 'grab' : ''; return; }
-      const pr = alt.z.prof, lo = adrag > 0 ? pr[adrag - 1][0] + 0.02 : alt.x0, hi = adrag < pr.length - 1 ? pr[adrag + 1][0] - 0.02 : alt.x1;
-      let d = alt.D(mx), hh = alt.H(my), near = null, best = 8;
-      for (const s of alt.sl) { const q = Math.hypot(s[0] - mx, s[1] - my); if (q < best) { best = q; near = s; } }      // imán: fondo escaneado (Alt lo desactiva)
+      if (adrag < 0) { ca.style.cursor = ctx.canEdit() && ahit(sideOf(mx), mx, my) >= 0 ? 'grab' : ''; return; }
+      const s = aside, pr = aprof(s), lo = adrag > 0 ? pr[adrag - 1][0] + 0.02 : (s === 'T' ? alt.u0 : alt.x0), hi = adrag < pr.length - 1 ? pr[adrag + 1][0] - 0.02 : (s === 'T' ? alt.u1 : alt.x1);
+      let d = aD(s)(mx), hh = alt.H(my), near = null, best = 8;
+      if (s === 'L') for (const q of alt.sl) { const g = Math.hypot(q[0] - mx, q[1] - my); if (g < best) { best = g; near = q; } }      // imán: fondo escaneado (Alt lo desactiva)
       if (near && !e.altKey) { d = near[2]; hh = near[3]; }
       if (hh < 0.03) hh = 0;
       pr[adrag] = [r2(Math.max(lo, Math.min(hi, d))), r2(Math.max(0, Math.min(alt.yMax - 0.02, hh)))];
@@ -437,8 +469,8 @@
     const aend = () => { if (adrag >= 0) { adrag = -1; draw(); } };
     ca.addEventListener('pointerup', aend); ca.addEventListener('pointercancel', aend);
     ca.addEventListener('dblclick', e => {
-      if (!alt || !ctx.canEdit() || alt.z.prof.length < 3) return;
-      const [mx, my] = apos(e), k = ahit(mx, my); if (k >= 0) { alt.z.prof.splice(k, 1); touch(); }
+      if (!alt || !ctx.canEdit()) return;
+      const [mx, my] = apos(e), s = sideOf(mx), k = ahit(s, mx, my); if (k >= 0 && aprof(s).length > 2) { aprof(s).splice(k, 1); touch(); }
     });
     $('btnZonaScan').addEventListener('click', () => {
       const z = zones[sel], u = ctx.unit(); if (!z || z.t !== 'dead' || !u) return;
