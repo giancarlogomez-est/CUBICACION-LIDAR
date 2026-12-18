@@ -309,6 +309,7 @@
         c.globalAlpha = z.t === 'lim' ? 0 : on ? 0.30 : 0.20; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
         c.strokeStyle = col; c.lineWidth = on || z.t === 'lim' ? 2.8 : 2; c.setLineDash(z.t === 'top' ? [6, 4] : z.t === 'lim' ? [9, 4] : []); c.stroke(); c.setLineDash([]);
         if (!clean && ctx.canEdit()) z.p.forEach(q => { c.beginPath(); c.arc(X(q[0]), Y(q[1]), on ? 6 : 4.5, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2; c.strokeStyle = col; c.stroke(); });
+        if (clean && !tec()) return;      // reporte final: el esquema va sin etiquetas de zona
         const mx = z.p.reduce((a, q) => a + q[0], 0) / z.p.length, my = z.t === 'lim' ? z.p[0][1] + 0.18 : z.p.reduce((a, q) => a + q[1], 0) / z.p.length;
         const lbl = `${i + 1}${z.t === 'top' ? ' · ≤ ' + fmt(z.h) + ' m' : z.t === 'dead' ? ' · muerto' : z.t === 'del' ? ' · limpiar' : z.t === 'keep' ? ' · devolver' : z.t === 'lim' ? (clean ? ' · contorno' : ' · contorno (arrastra los lados)') : ''}`;
         c.font = '700 12px Segoe UI'; c.textAlign = 'center'; const tw = c.measureText(lbl).width + 10;
