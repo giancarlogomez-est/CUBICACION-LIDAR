@@ -1333,7 +1333,7 @@
         <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
         ${hayZonas ? `<div class="rp-box rp-full"><h3>${TEC ? 'Zonas delimitadas en planta' : 'Planta del volco'} (color = altura del fondo escaneado)</h3><img class="rp-img rp-w" src="${imgZona}">
           <div class="rp-note"${TEC ? '' : ' data-solo-tec'}>${esc(Z.describe(u))}. ${s.excludedArea > 0 ? `El material pegado no se cuenta: su fondo se reconstruyó con el piso de alrededor y la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba.` : ''}</div>
-          ${imgPerf.map(q => `<h3 style="margin-top:8px">Zona ${q.i + 1}: ${TEC ? q.title : 'vista en altura'}</h3><img class="rp-img rp-w" src="${q.src}">`).join('')}</div>` : ''}
+          ${imgPerf.map(q => `<h3 style="margin-top:8px">Zona ${q.i + 1}: ${q.title}</h3><img class="rp-img rp-w" src="${q.src}">`).join('')}</div>` : ''}
         ${tblAdj ? `<div class="rp-box rp-full"><h3>Ajustes hechos a mano y su efecto en la capacidad${tm ? ' · ' + UNAME[i] : ''}</h3>${tblAdj}</div>` : ''}
         ${custom ? `<div class="rp-box rp-full"><h3>Tope máximo de llenado${TEC ? ' personalizado' : ''} (vista lateral: compuerta → frente)</h3><img class="rp-img rp-w" src="${imgTope}">
           <div class="rp-note"${TEC ? '' : ' data-solo-tec'}>Puntos del tope (distancia desde la compuerta → altura sobre el piso): ${u.opts.topNodes.map(n => `${fmt(n[0])} m → ${fmt(n[1])} m`).join(' · ')}. Entre puntos el tope es recto; de lado a lado es horizontal respecto al piso.</div></div>` : ''}

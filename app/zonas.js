@@ -246,7 +246,7 @@
     /** Imágenes del perfil de cada zona de volumen muerto aplicada (para el informe) */
     function profiles(u) {
       const out = [];
-      copy(applied(u)).forEach((z, i) => { if (z.t !== 'dead' && !(tec() && z.t === 'del')) return; drawAlt(u, z, i, true); if ($('cvZonaAlt').clientWidth) out.push({ i, title: z.t === 'del' ? 'limpieza manual de puntos (lo que quedó después de quitar), vista en altura' : 'volumen muerto marcado a mano, vista en altura', src: $('cvZonaAlt').toDataURL('image/png') }); });
+      copy(applied(u)).forEach((z, i) => { if (z.t !== 'dead' && !(tec() && z.t === 'del')) return; drawAlt(u, z, i, true); if ($('cvZonaAlt').clientWidth) out.push({ i, title: z.t === 'del' ? 'limpieza manual de puntos (lo que quedó después de quitar), vista en altura' : 'volumen muerto delimitado', src: $('cvZonaAlt').toDataURL('image/png') }); });
       drawAlt(u, zones[sel], sel, false);
       return out;
     }
@@ -310,7 +310,7 @@
         c.strokeStyle = col; c.lineWidth = on || z.t === 'lim' ? 2.8 : 2; c.setLineDash(z.t === 'top' ? [6, 4] : z.t === 'lim' ? [9, 4] : []); c.stroke(); c.setLineDash([]);
         if (!clean && ctx.canEdit()) z.p.forEach(q => { c.beginPath(); c.arc(X(q[0]), Y(q[1]), on ? 6 : 4.5, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2; c.strokeStyle = col; c.stroke(); });
         const mx = z.p.reduce((a, q) => a + q[0], 0) / z.p.length, my = z.t === 'lim' ? z.p[0][1] + 0.18 : z.p.reduce((a, q) => a + q[1], 0) / z.p.length;
-        const lbl = `${i + 1}${z.t === 'top' ? ' · ≤ ' + fmt(z.h) + ' m' : z.t === 'dead' ? ' · muerto' : z.t === 'del' ? ' · limpiar' : z.t === 'keep' ? ' · devolver' : z.t === 'lim' ? ' · contorno (arrastra los lados)' : ''}`;
+        const lbl = `${i + 1}${z.t === 'top' ? ' · ≤ ' + fmt(z.h) + ' m' : z.t === 'dead' ? ' · muerto' : z.t === 'del' ? ' · limpiar' : z.t === 'keep' ? ' · devolver' : z.t === 'lim' ? (clean ? ' · contorno' : ' · contorno (arrastra los lados)') : ''}`;
         c.font = '700 12px Segoe UI'; c.textAlign = 'center'; const tw = c.measureText(lbl).width + 10;
         c.fillStyle = 'rgba(255,255,255,.88)'; c.fillRect(X(mx) - tw / 2, Y(my) - 9, tw, 18); c.fillStyle = col; c.fillText(lbl, X(mx), Y(my) + 4);
       });
@@ -320,7 +320,7 @@
       c.strokeStyle = '#b9c0bb'; c.lineWidth = 1; c.strokeRect(lx, ly - 8, 120, 9); lx += 126;
       c.fillStyle = '#4a554f'; const lt = `fondo: 0 → ${fmt(H_SCALE)} m`; c.fillText(lt, lx, ly); lx += c.measureText(lt).width + 12;
       const leg = (col, txt) => { c.fillStyle = col; c.fillRect(lx, ly - 8, 12, 9); lx += 16; c.fillStyle = '#4a554f'; c.fillText(txt, lx, ly); lx += c.measureText(txt).width + 10; };
-      leg('#8f989f', 'vol. muerto'); leg(COL.mat, 'material'); leg(COL.top, 'límite de altura'); leg(COL.dead, 'muerto a mano'); leg(COL.del, 'limpiar'); leg(COL.keep, 'devolver'); leg(COL.lim, 'contorno a mano');
+      leg('#8f989f', 'vol. muerto'); leg(COL.mat, 'material'); leg(COL.top, 'límite de altura'); leg(COL.dead, 'muerto delimitado'); leg(COL.del, 'limpiar'); leg(COL.keep, 'devolver'); leg(COL.lim, 'contorno');
       if (!clean) { sync(u); drawAlt(u, zones[sel], sel, false); }
     }
 
