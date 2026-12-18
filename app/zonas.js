@@ -23,6 +23,7 @@
     let dirty = false, forUnit = null, sel = -1, tool = null, drag = null, plot = null, bg = null, alt = null, adrag = -1;
 
     const r2 = v => Math.round(v * 100) / 100;
+    const hidden = i => !!zones[i].done && i !== sel;      // zona de puntos ya aplicada y no seleccionada
     const box = z => { const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]); return { d0: Math.min(...ds), d1: Math.max(...ds), w0: Math.min(...ws), w1: Math.max(...ws) }; };
     /** Perfil en altura de una zona de volumen muerto; las zonas antiguas (una altura por esquina) se convierten */
     function profOf(z) {
@@ -104,7 +105,7 @@
       if (!zones.length) { tb.innerHTML = ''; return; }
       const dis = ctx.canEdit() ? '' : ' disabled';
       tb.innerHTML = '<tr><th>Zona</th><th>Tipo</th><th>Altura (m sobre el piso)</th><th>Área (m²)</th><th>Cambio en la capacidad</th><th></th></tr>' +
-        zones.map((z, i) => `<tr class="${i === sel ? 'sel' : ''}"><td><b style="color:${COL[z.t]}">${i + 1}</b></td>
+        zones.map((z, i) => `<tr class="${i === sel ? 'sel' : ''}"><td><b style="color:${COL[z.t]};cursor:pointer" data-sel="${i}" title="${z.done ? 'Ya aplicada: no se dibuja en la planta. Clic para verla o cambiarla' : 'Clic para seleccionarla'}">${i + 1}${z.done && i !== sel ? ' ✓' : ''}</b></td>
           <td><select data-i="${i}"${z.t === 'lim' ? ' disabled' : dis}><option value="mat"${z.t === 'mat' ? ' selected' : ''}>Material pegado (no resta)</option><option value="top"${z.t === 'top' ? ' selected' : ''}>Límite de altura de llenado</option><option value="dead"${z.t === 'dead' ? ' selected' : ''}>Volumen muerto u obstáculo (resta)</option><option value="del"${z.t === 'del' ? ' selected' : ''}>Quitar puntos (limpieza a mano)</option><option value="keep"${z.t === 'keep' ? ' selected' : ''}>Devolver puntos (sí es volco)</option>${z.t === 'lim' ? '<option value="lim" selected>Contorno del volco (hasta dónde se mide)</option>' : ''}</select></td>
           <td>${z.t === 'mat' || z.t === 'keep' || z.t === 'lim' ? '—' : z.t === 'del' ? `de <input type="number" step="0.05" data-i="${i}" data-k="h0" value="${z.h0.toFixed(2)}"${dis} style="width:70px"> a <input type="number" step="0.05" data-i="${i}" data-k="h1" value="${z.h1.toFixed(2)}"${dis} style="width:70px">` : `<input type="number" step="0.01" min="0" data-i="${i}" value="${(z.t === 'dead' ? Math.max(...z.prof.map(n => n[1])) : +z.h).toFixed(2)}"${dis} title="${z.t === 'dead' ? 'Altura máxima. Al cambiarla el perfil queda plano a esa altura; el perfil se dibuja en la vista en altura' : ''}">`}</td>
           <td>${fmt(area(z))}</td><td>${(a => a ? (z.t === 'del' ? 'limpieza: ' : '') + sgn(a.dv) : 'al aplicar')(!dirty && (u.summary.adjust || []).find(a => z.t === 'del' || z.t === 'lim' ? a.kind === z.t : a.zone === i))}</td><td><button class="small" data-del="${i}" title="Quitar zona"${dis}>×</button></td></tr>`).join('');
@@ -121,6 +122,7 @@
         sel = +inp.dataset.i; touch();
       }));
       tb.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { zones.splice(+b.dataset.del, 1); sel = -1; touch(); }));
+      tb.querySelectorAll('[data-sel]').forEach(b => b.addEventListener('click', () => { sel = sel === +b.dataset.sel ? -1 : +b.dataset.sel; draw(); renderTable(); }));
     }
     /** Puntos del perfil en altura de la zona de volumen muerto seleccionada */
     function renderPts() {
@@ -267,7 +269,9 @@
     /** Dibuja la planta con las zonas. clean = true: solo las aplicadas (para el reporte) */
     function draw(clean) {
       const u = ctx.unit(); if (!u) return;
-      if (forUnit !== u) { forUnit = u; zones = copy(applied(u)); dirty = false; if (sel >= zones.length) sel = -1; tool = null; drag = null; adrag = -1; renderTable(); }
+      if (forUnit !== u) { forUnit = u; zones = copy(applied(u)); dirty = false; if (sel >= zones.length) sel = -1;
+        // quitar / devolver puntos ya aplicados: la zona sigue vigente pero no se dibuja, para poder marcar otra encima
+        zones.forEach(z => { if (z.t === 'del' || z.t === 'keep') z.done = true; }); if (sel >= 0 && zones[sel].done) sel = -1; tool = null; drag = null; adrag = -1; renderTable(); }
       const cv = $('cvZona'); if (!cv.clientWidth) return;
       const { ctx: c, w, h } = setupCanvas(cv), g = u.grid, G = u.geom, pad = 26;
       const sc = Math.min((w - 2 * pad) / (g.NL * g.cs + 2 * M), (h - 2 * pad - 8) / (g.NW * g.cs + 2 * M)), ox = pad + M * sc, oy = pad + M * sc;
@@ -286,6 +290,7 @@
       // zonas
       const list = clean ? applied(u) : zones;
       list.forEach((z, i) => {
+        if (!clean && hidden(i)) return;
         const col = COL[z.t], on = !clean && i === sel;
         c.beginPath(); z.p.forEach((q, k) => k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath();
         c.globalAlpha = z.t === 'lim' ? 0 : on ? 0.30 : 0.20; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
@@ -313,12 +318,12 @@
     function hitVertex(mx, my) {
       let best = 12, out = null;
       const order = zones.map((_, i) => i).sort((a, b) => (b === sel) - (a === sel));
-      for (const i of order) zones[i].p.forEach((q, k) => { const d = Math.hypot(plot.X(q[0]) - mx, plot.Y(q[1]) - my); if (d < best) { best = d; out = [i, k]; } });
+      for (const i of order) if (!hidden(i)) zones[i].p.forEach((q, k) => { const d = Math.hypot(plot.X(q[0]) - mx, plot.Y(q[1]) - my); if (d < best) { best = d; out = [i, k]; } });
       return out;
     }
     function hitEdge(mx, my) {
       let best = 7, out = null;
-      zones.forEach((z, i) => z.p.forEach((q, k) => {
+      zones.forEach((z, i) => !hidden(i) && z.p.forEach((q, k) => {
         const n = z.p[(k + 1) % z.p.length], ax = plot.X(q[0]), ay = plot.Y(q[1]), bx = plot.X(n[0]), by = plot.Y(n[1]);
         const L2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1, t = Math.max(0, Math.min(1, ((mx - ax) * (bx - ax) + (my - ay) * (by - ay)) / L2));
         const d = Math.hypot(ax + t * (bx - ax) - mx, ay + t * (by - ay) - my);
@@ -326,7 +331,7 @@
       }));
       return out;
     }
-    const hitInside = (d, w) => { for (let i = zones.length - 1; i >= 0; i--) if (zones[i].t !== 'lim' && Cubicaje.inPoly(zones[i].p, d, w)) return i; return -1; };
+    const hitInside = (d, w) => { for (let i = zones.length - 1; i >= 0; i--) if (zones[i].t !== 'lim' && !hidden(i) && Cubicaje.inPoly(zones[i].p, d, w)) return i; return -1; };
     /** Contorno a mano: los dos puntos de cada extremo comparten la distancia; no se cruzan los lados */
     function fixLim(z) {
       const p = z.p; p[3][0] = p[0][0]; p[2][0] = p[1][0];
