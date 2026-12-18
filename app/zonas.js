@@ -36,6 +36,26 @@
       if (t) out.push(`${t} con límite de altura`);
       return out.join(' · ');
     }
+    const sgn = v => (v >= 0 ? '+ ' : '− ') + fmt(Math.abs(v), 3) + ' m³';
+    const detail = z => z.t === 'mat' ? 'sus puntos no cuentan; fondo reconstruido con el piso de alrededor'
+      : z.t === 'dead' ? 'sólido que resta · alturas de las esquinas: ' + z.p.map(q => fmt(q[2])).join(' / ') + ' m' : 'el llenado no pasa de ' + fmt(z.h) + ' m sobre el piso';
+    /** Ajustes hechos a mano en un volco y cuánto cambió la capacidad cada uno (para el informe) */
+    function adjustTable(u, esc) {
+      const adj = u.summary.adjust || []; if (!adj.length) return '';
+      const zs = applied(u), K = { mat: 'material pegado', dead: 'volumen muerto a mano', top: 'límite de altura' };
+      const rows = adj.map(a => {
+        if (a.kind === 'tope') { const n = (u.opts.topNodes || []); return ['Tope de llenado dibujado a mano', `${n.length} punto${n.length === 1 ? '' : 's'} en la vista lateral, frente al borde automático de las paredes`, '—', a.dv]; }
+        const z = zs[a.zone] || { t: a.kind, p: [] };
+        return [`Zona ${a.zone + 1} · ${K[a.kind]}`, `${z.p.length} puntos en planta · ${detail(z)}`, fmt(a.area) + ' m²', a.dv];
+      });
+      const tot = adj.reduce((t, a) => t + a.dv, 0), td = 'style="text-align:right;white-space:nowrap"';
+      return `<table class="rp-adj"><tr><th>Ajuste</th><th>Cómo se definió</th><th ${td}>Área</th><th ${td}>Cambio en la capacidad</th></tr>` +
+        rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td ${td}>${r[2]}</td><td ${td}><b>${sgn(r[3])}</b></td></tr>`).join('') +
+        `<tr><td colspan="3"><b>Efecto total de los ajustes</b></td><td ${td}><b>${sgn(tot)}</b></td></tr>
+         <tr><td colspan="3">Capacidad a ras sin ajustes manuales</td><td ${td}>${fmt(u.summary.volume - tot)} m³</td></tr>
+         <tr><td colspan="3"><b>Capacidad a ras con los ajustes</b></td><td ${td}><b>${fmt(u.summary.volume)} m³</b></td></tr></table>
+         <div class="rp-note">Cada ajuste se mide por separado con el resto del cálculo como quedó; si dos zonas se montan, la parte común cuenta en ambas.</div>`;
+    }
     const describe = u => applied(u).map((z, i) => `Zona ${i + 1}: ${z.t === 'mat' ? 'material pegado' : z.t === 'dead' ? 'volumen muerto, alturas ' + z.p.map(q => fmt(q[2])).join(' / ') + ' m' : 'llenado hasta ' + fmt(z.h) + ' m'} (${fmt(area(z))} m²)`).join(' · ');
 
     function sync(u) {
@@ -57,11 +77,11 @@
       renderPts();
       if (!zones.length) { tb.innerHTML = ''; return; }
       const dis = ctx.canEdit() ? '' : ' disabled';
-      tb.innerHTML = '<tr><th>Zona</th><th>Tipo</th><th>Altura (m sobre el piso)</th><th>Área (m²)</th><th></th></tr>' +
+      tb.innerHTML = '<tr><th>Zona</th><th>Tipo</th><th>Altura (m sobre el piso)</th><th>Área (m²)</th><th>Cambio en la capacidad</th><th></th></tr>' +
         zones.map((z, i) => `<tr class="${i === sel ? 'sel' : ''}"><td><b style="color:${COL[z.t]}">${i + 1}</b></td>
           <td><select data-i="${i}"${dis}><option value="mat"${z.t === 'mat' ? ' selected' : ''}>Material pegado (no resta)</option><option value="top"${z.t === 'top' ? ' selected' : ''}>Límite de altura de llenado</option><option value="dead"${z.t === 'dead' ? ' selected' : ''}>Volumen muerto u obstáculo (resta)</option></select></td>
           <td>${z.t === 'mat' ? '—' : `<input type="number" step="0.01" min="0" data-i="${i}" value="${(z.t === 'dead' ? Math.max(...z.p.map(q => q[2])) : +z.h).toFixed(2)}"${dis} title="${z.t === 'dead' ? 'Pone esta altura en todas las esquinas; abajo se ajusta cada una' : ''}">`}</td>
-          <td>${fmt(area(z))}</td><td><button class="small" data-del="${i}" title="Quitar zona"${dis}>×</button></td></tr>`).join('');
+          <td>${fmt(area(z))}</td><td>${(a => a ? sgn(a.dv) : 'al aplicar')(!dirty && (u.summary.adjust || []).find(a => a.zone === i))}</td><td><button class="small" data-del="${i}" title="Quitar zona"${dis}>×</button></td></tr>`).join('');
       tb.querySelectorAll('select').forEach(s => s.addEventListener('change', () => {
         const z = zones[+s.dataset.i]; z.t = s.value; sel = +s.dataset.i;
         z.h = z.t === 'top' ? defTop(u) : z.t === 'dead' ? DEAD_H : null;
@@ -234,6 +254,6 @@
     $('zonaBox').addEventListener('toggle', () => draw());
     window.addEventListener('resize', () => { if (forUnit && ctx.unit() === forUnit) draw(); });
 
-    return { draw, text, describe, applied, pending: () => dirty };
+    return { draw, text, describe, applied, adjustTable, pending: () => dirty };
   };
 })(window);

@@ -39,7 +39,7 @@
     const wf = (capture.meta_data && capture.meta_data.world_frame) || {};
     const summary = {};
     ['volume', 'area', 'length', 'widthMid', 'widthAvg', 'meanDepth', 'depthCenter', 'tailDrop', 'tailTop', 'frontTop',
-      'rimHeightTail', 'rimHeightFront', 'pitchDeg', 'rollDeg', 'holePct', 'excludedVolume', 'excludedArea', 'deadManual', 'overhangPct', 'rimInliers', 'rimSamples', 'rimRms', 'points']
+      'rimHeightTail', 'rimHeightFront', 'pitchDeg', 'rollDeg', 'holePct', 'excludedVolume', 'excludedArea', 'deadManual', 'adjust', 'overhangPct', 'rimInliers', 'rimSamples', 'rimRms', 'points']
       .forEach(k => summary[k] = r[k]);
     summary.breakdown = Object.assign({}, r.breakdown);
     summary.removedPoints = n - keep.length;

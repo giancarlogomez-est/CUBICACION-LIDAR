@@ -106,6 +106,10 @@ if (scans.length >= 2) {
   check('el cajón del pistón no se borra aunque quede dentro de una zona de material', Math.abs(c.breakdown.dead - r.breakdown.dead) < 0.05 && c.volume < r.volume + 0.6, `muerto ${f3(-c.breakdown.dead)} vs ${f3(-r.breakdown.dead)} · ${f3(c.volume)}`);
   const dz = Cubicaje.analyze(cloud, { zones: [{ t: 'dead', p: [[2, -0.5, 0], [3, -0.5, 0.6], [3, 0.5, 0.6], [2, 0.5, 0]] }] });
   check('volumen muerto a mano: cuña de 1 × 1 m que sube a 0,60 m resta ≈ 0,30 m³ (±0,03)', Math.abs(r.volume - dz.volume - 0.30) < 0.03 && Math.abs(dz.deadManual - 0.30) < 0.03, `${f3(r.volume - dz.volume)} · muerto total ${f3(-dz.breakdown.dead)}`);
+  check('cada ajuste informa su cambio de volumen', Math.abs(a.adjust[0].dv - (a.volume - r.volume)) < 0.01 && Math.abs(b.adjust[0].dv - (b.volume - r.volume)) < 0.01 && Math.abs(dz.adjust[0].dv - (dz.volume - r.volume)) < 0.01,
+    `material ${f3(a.adjust[0].dv)} · límite ${f3(b.adjust[0].dv)} · muerto ${f3(dz.adjust[0].dv)}`);
+  const tp = Cubicaje.analyze(cloud, { planeMode: 'custom', topNodes: [[0, r.depthCenter - 0.1], [len, r.depthCenter - 0.1]] });
+  check('el tope a mano informa su cambio frente al borde automático (±0,005 m³)', tp.adjust.length === 1 && tp.adjust[0].kind === 'tope' && Math.abs(tp.adjust[0].dv - (tp.volume - r.volume)) < 0.005, `${f3(tp.adjust[0].dv)} vs ${f3(tp.volume - r.volume)}`);
   check('zonas inválidas se ignoran', Cubicaje.cleanZones([{ t: 'mat', p: [[0, 0], [1, 1]] }, { t: 'top', p: sq(0, 1, 0, 1) }, null]).length === 0);
 }
 // Recalcular un registro guardado con su nube reducida (sin el escaneo): mismo resultado dentro de ±1,5 %

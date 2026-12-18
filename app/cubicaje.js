@@ -637,6 +637,7 @@
 
     // Volumen muerto u obstáculos marcados a mano: el material se apoya sobre ellos
     let deadManual = 0;
+    const preDead = zones.some(z => z.t === 'dead') ? bottom.slice() : null;      // fondo antes de los sólidos marcados a mano
     for (let c = 0; c < NC; c++) if (mask[c] && (zone[c] & 4)) {
       const hd = Math.min(zDead[c], top[c]), b0 = Math.min(bottom[c], top[c]);
       if (hd < 0.005) continue;
@@ -645,12 +646,12 @@
     }
     // Material pegado: el fondo reconstruido se suaviza (media de vecinos) y nunca queda por encima de lo escaneado
     // (después del cajón del pistón, que se detecta con lo escaneado y nunca se trata como material)
-    let exclVol = 0, exclArea = 0, raw = null;
+    let exclVol = 0, exclArea = 0, raw = null, wasFilled = null;
     if (anyMat) {
       raw = bottom.slice();
       const zc = [];
       for (let c = 0; c < NC; c++) { if (dead[c]) zone[c] &= ~1; else if (mask[c] && (zone[c] & 1)) { zc.push(c); bottom[c] = NaN; } }
-      const wasFilled = filled.slice(); diffuse(dead);
+      wasFilled = filled.slice(); diffuse(dead);
       const tmp = new Float32Array(zc.length);
       for (let it = 0; it < 80; it++) {
         zc.forEach((c, k) => {
@@ -703,6 +704,31 @@
       other: vol - explained,              // ajuste numérico
     };
 
+    // --- 9c. Efecto de cada ajuste hecho a mano sobre la capacidad (m³; + suma, − resta). Cada uno se mide solo,
+    //         con el resto del cálculo como quedó; si dos zonas se montan, la parte común cuenta en ambas.
+    const adjust = [], ovh = c => top[c] < fillTop[c] - 1e-6;
+    zones.forEach((z, k) => {
+      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), plane = z.t === 'dead' ? zonePlane(z) : null;
+      const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
+      const iw0 = Math.max(0, Math.floor((Math.min(...ws) + wcc - gw0) / cs)), iw1 = Math.min(NW - 1, Math.ceil((Math.max(...ws) + wcc - gw0) / cs));
+      let dv = 0, ar = 0;
+      for (let il = il0; il <= il1; il++) for (let iw = iw0; iw <= iw1; iw++) {
+        const c = il * NW + iw, l = gl0 + (il + 0.5) * cs, w = gw0 + (iw + 0.5) * cs;
+        if (!mask[c] || !inPoly(z.p, l - lMin, w - wcc)) continue;
+        ar += A2;
+        if (z.t === 'mat') { if (!dead[c] && (zone[c] & 1) && !wasFilled[c]) dv += Math.max(0, Math.min(raw[c], top[c]) - Math.min(bottom[c], top[c])); }
+        else if (z.t === 'dead') { const hd = Math.min(plane(l - lMin, w - wcc), top[c]), b0 = Math.min(preDead[c], top[c]); if (hd >= 0.005 && hd > b0) dv -= hd - b0; }
+        else { const t0 = ovh(c) ? top[c] : fillAt(l, w); dv -= Math.max(0, t0 - bottom[c]) - Math.max(0, Math.min(t0, z.h) - bottom[c]); }
+      }
+      adjust.push({ kind: z.t, zone: k, dv: dv * A2, area: ar });
+    });
+    if (mode === 'custom') {
+      // Tope dibujado a mano: se compara con la capacidad que da el borde automático de las paredes, sin zonas
+      // (un segundo cálculo completo: el tope también cambia el contorno y los salientes que se detectan)
+      const base = analyze(cloud, Object.assign({}, opts, { planeMode: 'rim', topNodes: null, zones: null }));
+      adjust.unshift({ kind: 'tope', dv: vol - base.volume - adjust.reduce((t, a) => t + a.dv, 0) });
+    }
+
     // --- 10. Dimensiones equivalentes y diagnóstico
     const lMid = (lTail + lFront) / 2;
     const length = lFront - lTail;
@@ -725,6 +751,7 @@
       rimHeightFront: rimAt(lFront, (wLeft(lFront) + wRight(lFront)) / 2),
       pitchDeg: pitch, rollDeg: roll,
       holePct: 100 * holeN / Math.max(1, maskN),
+      adjust,                                                 // ajustes hechos a mano y su efecto en la capacidad
       deadManual,                                             // volumen muerto agregado con zonas marcadas a mano
       excludedVolume: exclVol, excludedArea: exclArea,      // material pegado que se dejó de contar
       overhangPct: 100 * overhangN / Math.max(1, maskN),

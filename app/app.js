@@ -1312,6 +1312,7 @@
         <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
         ${hayZonas ? `<div class="rp-box rp-full"><h3>Zonas delimitadas en planta (color = altura del fondo escaneado)</h3><img class="rp-img rp-w" src="${imgZona}">
           <div class="rp-note">${esc(Z.describe(u))}. ${s.excludedArea > 0 ? `El material pegado no se cuenta: su fondo se reconstruyó con el piso de alrededor y la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba.` : ''}</div></div>` : ''}
+        ${(s.adjust || []).length ? `<div class="rp-box rp-full"><h3>Ajustes hechos a mano y su efecto en la capacidad${tm ? ' · ' + UNAME[i] : ''}</h3>${Z.adjustTable(u, esc)}</div>` : ''}
         ${custom ? `<div class="rp-box rp-full"><h3>Tope máximo de llenado personalizado (vista lateral: compuerta → frente)</h3><img class="rp-img rp-w" src="${imgTope}">
           <div class="rp-note">Puntos del tope (distancia desde la compuerta → altura sobre el piso): ${u.opts.topNodes.map(n => `${fmt(n[0])} m → ${fmt(n[1])} m`).join(' · ')}. Entre puntos el tope es recto; de lado a lado es horizontal respecto al piso.</div></div>` : ''}
         <div class="rp-box rp-full"><h3>Volumen muerto: cajón del gato hidráulico</h3>

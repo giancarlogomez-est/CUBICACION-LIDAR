@@ -111,6 +111,9 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   curvas, refuerzos e irregularidades del volco. Al seleccionar la zona aparece la tabla de esquinas (A, B, C…)
   con **una altura por punto**: todas iguales dan un bloque; con alturas distintas queda una rampa o cuña (por
   ejemplo 0 m al pie y 0,90 m contra el frente). Lo descontado se suma al volumen muerto del resultado.
+- **Registro de ajustes**: el informe trae la tabla *Ajustes hechos a mano y su efecto en la capacidad*, con una
+  fila por cada zona y por el tope dibujado a mano: cómo se definió, su área y cuántos m³ sumó o restó, más la
+  capacidad sin ajustes y con ellos. La tabla de zonas en pantalla muestra el mismo cambio por zona.
 - Las esquinas se arrastran; clic en un borde agrega una esquina y doble clic la quita. Al terminar, **Aplicar y
   recalcular**. Las zonas son de cada volco, se guardan con el registro y salen en el 3D (contorno magenta o
   azul), en los avisos y en el informe.
