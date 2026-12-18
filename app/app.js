@@ -825,6 +825,7 @@
     if (s.removedPoints > 0.25 * s.points) warns.push(`${tag}más del 25 % de los puntos quedó fuera del volco: el escaneo incluye mucho entorno. Escanea solo el interior.`);
     if (u.recalc) warns.push(recalcTxt(u, tag) + ' Para el valor definitivo carga de nuevo el escaneo.');
     if (s.excludedArea > 0) warns.push(`${tag ? tag + 'se' : 'Se'} excluyó material pegado en ${fmt(s.excludedArea)} m² del fondo (zonas marcadas a mano): la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba. El fondo de esas zonas se reconstruyó con el piso de alrededor.`);
+    if (s.deadManual > 0) warns.push(`${tag ? tag + 'se' : 'Se'} descontó volumen muerto marcado a mano en planta: ${fmt(s.deadManual)} m³ adicionales a lo detectado automáticamente.`);
     if ((u.opts.zones || []).some(z => z.t === 'top')) warns.push(`${tag ? tag + 'hay' : 'Hay'} zonas con límite de altura de llenado marcadas a mano.`);
     if (u.opts.planeMode === 'custom') warns.push(`${tag ? tag + 'la' : 'La'} capacidad se calculó con un tope de llenado personalizado (dibujado por quien cubicó), no con el borde detectado automáticamente.`);
     if (!tm && !(s.breakdown.dead < 0)) warns.push('No se detectó cajón del pistón. Si la volqueta lo tiene, verifica que el escaneo cubra bien el frente; si no lo tiene, ignora este aviso.');

@@ -5,6 +5,8 @@
      · material pegado  → los puntos de la zona no cuentan; el fondo se
                           reconstruye con el piso de alrededor (no resta volumen)
      · límite de altura → dentro de la zona el llenado no pasa de h metros
+     · volumen muerto   → sólido que resta (cajón no detectado, curvas, refuerzos);
+                          cada esquina lleva su altura: [d, w, h]
    Cada zona: { t: 'mat' | 'top', h, p: [[d, w], …] } con d = distancia desde la
    compuerta (geom.lMin) y w = distancia al eje del volco (geom.wcc), en metros.
    ctx: { $, fmt, setupCanvas, unit(), canEdit(), apply(zones|null) }
@@ -13,13 +15,14 @@
   'use strict';
   global.ZonasEditor = function (ctx) {
     const { $, fmt, setupCanvas } = ctx;
-    const COL = { mat: '#c2185b', top: '#1565c0' }, NAME = { mat: 'Material pegado', top: 'Límite de altura' };
+    const COL = { mat: '#c2185b', top: '#1565c0', dead: '#d84315' }, TOOL = { mat: 'material pegado', top: 'límite de altura', dead: 'volumen muerto' };
+    const DEAD_H = 0.5;        // altura inicial de una zona de volumen muerto (m)
     const H_SCALE = 0.30;      // altura del fondo que corresponde al color más oscuro (m)
     let zones = [];            // zonas en edición
     let dirty = false, forUnit = null, sel = -1, tool = null, drag = null, plot = null, bg = null;
 
     const r2 = v => Math.round(v * 100) / 100;
-    const copy = list => (list || []).map(z => ({ t: z.t, h: z.h, p: z.p.map(q => [q[0], q[1]]) }));
+    const copy = list => (list || []).map(z => ({ t: z.t, h: z.h, p: z.p.map(q => q.slice()) }));
     const applied = u => (u.opts && Array.isArray(u.opts.zones) ? u.opts.zones : []);
     const area = z => { let a = 0; z.p.forEach((q, i) => { const n = z.p[(i + 1) % z.p.length]; a += q[0] * n[1] - n[0] * q[1]; }); return Math.abs(a) / 2; };
     const defTop = u => r2(Math.max(0.2, u.summary.depthCenter - 0.2));
@@ -27,44 +30,62 @@
     /** Texto de las zonas aplicadas a un volco (detalle, informe) */
     function text(u) {
       const zs = applied(u); if (!zs.length) return 'Ninguna';
-      const m = zs.filter(z => z.t === 'mat').length, t = zs.length - m, out = [];
+      const m = zs.filter(z => z.t === 'mat').length, dn = zs.filter(z => z.t === 'dead').length, t = zs.length - m - dn, out = [];
+      if (dn) out.push(`${dn} de volumen muerto a mano (− ${fmt(u.summary.deadManual || 0)} m³)`);
       if (m) out.push(`${m} de material pegado (${fmt(u.summary.excludedArea || 0)} m² · ${fmt(u.summary.excludedVolume || 0)} m³ que ya no restan)`);
       if (t) out.push(`${t} con límite de altura`);
       return out.join(' · ');
     }
-    const describe = u => applied(u).map((z, i) => `Zona ${i + 1}: ${z.t === 'mat' ? 'material pegado' : 'llenado hasta ' + fmt(z.h) + ' m'} (${fmt(area(z))} m²)`).join(' · ');
+    const describe = u => applied(u).map((z, i) => `Zona ${i + 1}: ${z.t === 'mat' ? 'material pegado' : z.t === 'dead' ? 'volumen muerto, alturas ' + z.p.map(q => fmt(q[2])).join(' / ') + ' m' : 'llenado hasta ' + fmt(z.h) + ' m'} (${fmt(area(z))} m²)`).join(' · ');
 
     function sync(u) {
       const can = ctx.canEdit(), n = applied(u).length;
       $('zonaMode').textContent = (n ? `${n} zona${n === 1 ? '' : 's'} aplicada${n === 1 ? '' : 's'}` : 'Sin zonas') + (dirty ? ' — cambios sin aplicar' : '');
       $('zonaMode').classList.toggle('dirty', dirty);
-      $('btnZonaMat').disabled = !can; $('btnZonaTop').disabled = !can;
-      $('btnZonaMat').classList.toggle('active', tool === 'mat'); $('btnZonaTop').classList.toggle('active', tool === 'top');
+      for (const [id, t] of [['btnZonaMat', 'mat'], ['btnZonaTop', 'top'], ['btnZonaDead', 'dead']]) { $(id).disabled = !can; $(id).classList.toggle('active', tool === t); }
       $('btnZonaClear').disabled = !can || !zones.length;
       $('btnZonaApply').disabled = !can || !dirty;
       $('btnZonaCancel').classList.toggle('hidden', !dirty); $('btnZonaApply').classList.toggle('hidden', !dirty);
       $('zonaHelp').innerHTML = !can ? 'Para cambiar las zonas carga el escaneo.'
-        : tool ? `<b>Arrastra sobre la planta</b> para marcar la zona de ${tool === 'mat' ? 'material pegado' : 'límite de altura'}. Después puedes mover sus esquinas.`
+        : tool ? `<b>Arrastra sobre la planta</b> para marcar la zona de ${TOOL[tool]}. Después puedes mover sus esquinas${tool === 'dead' ? ' y dar una altura a cada una' : ''}.`
         : zones.length ? '<b>Arrastra las esquinas</b> para ajustar la zona · clic sobre un borde: agrega una esquina · doble clic en una esquina: la quita · arrastra por dentro: mueve la zona. Luego pulsa <b>Aplicar y recalcular</b>.'
         : 'Planta del volco: el color indica la altura del fondo sobre el piso (más oscuro = más alto). El material pegado se ve como una mancha oscura lejos de las paredes o un bulto en una esquina. Pulsa <b>＋ Material pegado</b> y arrastra sobre él para que no reste volumen.';
     }
 
     function renderTable() {
       const tb = $('zonaTbl'), u = ctx.unit();
+      renderPts();
       if (!zones.length) { tb.innerHTML = ''; return; }
       const dis = ctx.canEdit() ? '' : ' disabled';
-      tb.innerHTML = '<tr><th>Zona</th><th>Tipo</th><th>Llenar hasta (m sobre el piso)</th><th>Área (m²)</th><th></th></tr>' +
+      tb.innerHTML = '<tr><th>Zona</th><th>Tipo</th><th>Altura (m sobre el piso)</th><th>Área (m²)</th><th></th></tr>' +
         zones.map((z, i) => `<tr class="${i === sel ? 'sel' : ''}"><td><b style="color:${COL[z.t]}">${i + 1}</b></td>
-          <td><select data-i="${i}"${dis}><option value="mat"${z.t === 'mat' ? ' selected' : ''}>Material pegado (no resta)</option><option value="top"${z.t === 'top' ? ' selected' : ''}>Límite de altura de llenado</option></select></td>
-          <td>${z.t === 'top' ? `<input type="number" step="0.01" min="0.1" data-i="${i}" value="${(+z.h).toFixed(2)}"${dis}>` : '—'}</td>
+          <td><select data-i="${i}"${dis}><option value="mat"${z.t === 'mat' ? ' selected' : ''}>Material pegado (no resta)</option><option value="top"${z.t === 'top' ? ' selected' : ''}>Límite de altura de llenado</option><option value="dead"${z.t === 'dead' ? ' selected' : ''}>Volumen muerto u obstáculo (resta)</option></select></td>
+          <td>${z.t === 'mat' ? '—' : `<input type="number" step="0.01" min="0" data-i="${i}" value="${(z.t === 'dead' ? Math.max(...z.p.map(q => q[2])) : +z.h).toFixed(2)}"${dis} title="${z.t === 'dead' ? 'Pone esta altura en todas las esquinas; abajo se ajusta cada una' : ''}">`}</td>
           <td>${fmt(area(z))}</td><td><button class="small" data-del="${i}" title="Quitar zona"${dis}>×</button></td></tr>`).join('');
       tb.querySelectorAll('select').forEach(s => s.addEventListener('change', () => {
-        const z = zones[+s.dataset.i]; z.t = s.value; z.h = z.t === 'top' ? (z.h || defTop(u)) : null; touch();
+        const z = zones[+s.dataset.i]; z.t = s.value; sel = +s.dataset.i;
+        z.h = z.t === 'top' ? defTop(u) : z.t === 'dead' ? DEAD_H : null;
+        z.p = z.p.map(q => z.t === 'dead' ? [q[0], q[1], DEAD_H] : [q[0], q[1]]); touch();
       }));
       tb.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
-        const v = parseFloat(inp.value); if (isFinite(v)) zones[+inp.dataset.i].h = r2(Math.max(0.1, Math.min(4, v))); touch();
+        const v = parseFloat(inp.value), z = zones[+inp.dataset.i];
+        if (isFinite(v)) { z.h = r2(Math.max(z.t === 'dead' ? 0.02 : 0.1, Math.min(4, v))); if (z.t === 'dead') z.p.forEach(q => { q[2] = z.h; }); }
+        sel = +inp.dataset.i; touch();
       }));
       tb.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { zones.splice(+b.dataset.del, 1); sel = -1; touch(); }));
+    }
+    /** Esquinas de la zona de volumen muerto seleccionada: una altura por punto (el sólido sigue el plano que pasa por ellas) */
+    function renderPts() {
+      const tb = $('zonaPts'), z = zones[sel];
+      if (!z || z.t !== 'dead') { tb.innerHTML = ''; return; }
+      const dis = ctx.canEdit() ? '' : ' disabled', G = ctx.unit().geom;
+      tb.innerHTML = `<tr><th colspan="4">Zona ${sel + 1} · altura de cada esquina (0 = a ras del piso; con alturas distintas queda una rampa o cuña)</th></tr>
+        <tr><th>Esquina</th><th>Desde la compuerta (m)</th><th>Desde el eje (m, + derecha)</th><th>Altura (m)</th></tr>` +
+        z.p.map((q, k) => `<tr><td>${String.fromCharCode(65 + k % 26)}</td><td>${fmt(Math.max(0, q[0] + G.lMin - G.lTail))}</td><td>${fmt(q[1])}</td>
+          <td><input type="number" step="0.01" min="0" data-k="${k}" value="${q[2].toFixed(2)}"${dis}></td></tr>`).join('');
+      tb.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
+        const v = parseFloat(inp.value); if (isFinite(v)) { z.p[+inp.dataset.k][2] = r2(Math.max(0, Math.min(4, v))); z.h = Math.max(...z.p.map(q => q[2])); } touch();
+      }));
     }
     function touch() { dirty = true; draw(); renderTable(); }
 
@@ -116,7 +137,12 @@
         c.strokeStyle = col; c.lineWidth = on ? 2.8 : 2; c.setLineDash(z.t === 'top' ? [6, 4] : []); c.stroke(); c.setLineDash([]);
         if (!clean && ctx.canEdit()) z.p.forEach(q => { c.beginPath(); c.arc(X(q[0]), Y(q[1]), on ? 6 : 4.5, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2; c.strokeStyle = col; c.stroke(); });
         const mx = z.p.reduce((a, q) => a + q[0], 0) / z.p.length, my = z.p.reduce((a, q) => a + q[1], 0) / z.p.length;
-        const lbl = `${i + 1}${z.t === 'top' ? ' · ≤ ' + fmt(z.h) + ' m' : ''}`;
+        if (z.t === 'dead' && (on || clean)) {      // letra y altura de cada esquina
+          c.font = '700 11px Segoe UI'; c.textAlign = 'center';
+          z.p.forEach((q, k) => { const t = `${String.fromCharCode(65 + k % 26)} ${fmt(q[2])}`, tw = c.measureText(t).width + 6, ty = Y(q[1]) + (q[1] < my ? -11 : 19);
+            c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(X(q[0]) - tw / 2, ty - 10, tw, 13); c.fillStyle = col; c.fillText(t, X(q[0]), ty); });
+        }
+        const lbl = `${i + 1}${z.t === 'top' ? ' · ≤ ' + fmt(z.h) + ' m' : z.t === 'dead' ? ' · muerto' : ''}`;
         c.font = '700 12px Segoe UI'; c.textAlign = 'center'; const tw = c.measureText(lbl).width + 10;
         c.fillStyle = 'rgba(255,255,255,.88)'; c.fillRect(X(mx) - tw / 2, Y(my) - 9, tw, 18); c.fillStyle = col; c.fillText(lbl, X(mx), Y(my) + 4);
       });
@@ -126,7 +152,7 @@
       c.strokeStyle = '#b9c0bb'; c.lineWidth = 1; c.strokeRect(lx, ly - 8, 120, 9); lx += 126;
       c.fillStyle = '#4a554f'; const lt = `fondo: 0 → ${fmt(H_SCALE)} m`; c.fillText(lt, lx, ly); lx += c.measureText(lt).width + 12;
       const leg = (col, txt) => { c.fillStyle = col; c.fillRect(lx, ly - 8, 12, 9); lx += 16; c.fillStyle = '#4a554f'; c.fillText(txt, lx, ly); lx += c.measureText(txt).width + 10; };
-      leg('#8f989f', 'vol. muerto'); leg(COL.mat, 'material pegado'); leg(COL.top, 'límite de altura');
+      leg('#8f989f', 'vol. muerto'); leg(COL.mat, 'material'); leg(COL.top, 'límite de altura'); leg(COL.dead, 'muerto a mano');
       if (!clean) sync(u);
     }
 
@@ -157,12 +183,13 @@
       const [mx, my] = pos(e), d = plot.D(mx), w = plot.W(my), u = ctx.unit();
       if (tool) {
         const a = [clampD(d), clampW(w)];
-        zones.push({ t: tool, h: tool === 'top' ? defTop(u) : null, p: [a.slice(), a.slice(), a.slice(), a.slice()] });
+        if (tool === 'dead') a.push(DEAD_H);
+        zones.push({ t: tool, h: tool === 'top' ? defTop(u) : tool === 'dead' ? DEAD_H : null, p: [a.slice(), a.slice(), a.slice(), a.slice()] });
         sel = zones.length - 1; drag = { kind: 'new', a };
       } else {
         const v = hitVertex(mx, my), ed = v ? null : hitEdge(mx, my);
         if (v) { sel = v[0]; drag = { kind: 'vertex', k: v[1] }; }
-        else if (ed) { sel = ed[0]; zones[sel].p.splice(ed[1], 0, [clampD(d), clampW(w)]); drag = { kind: 'vertex', k: ed[1] }; dirty = true; }
+        else if (ed) { sel = ed[0]; const zz = zones[sel], nv = [clampD(d), clampW(w)]; if (zz.t === 'dead') nv.push(r2(Cubicaje.zonePlane(zz)(nv[0], nv[1]))); zz.p.splice(ed[1], 0, nv); drag = { kind: 'vertex', k: ed[1] }; dirty = true; }
         else { const i = hitInside(d, w); sel = i; if (i >= 0) drag = { kind: 'move', d, w, p0: zones[i].p.map(q => q.slice()) }; }
       }
       if (drag) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ } e.preventDefault(); }
@@ -176,9 +203,9 @@
         ? `Fondo bajo el cursor: ${fmt(rawAt(g, k))} m sobre el piso · a ${fmt(Math.max(0, d + G.lMin - G.lTail))} m de la compuerta` : '';
       if (!drag) { cv.style.cursor = !ctx.canEdit() ? '' : tool ? 'crosshair' : hitVertex(mx, my) ? 'grab' : hitInside(d, w) >= 0 ? 'move' : ''; return; }
       const z = zones[sel];
-      if (drag.kind === 'new') { const a = drag.a, b = [clampD(d), clampW(w)]; z.p = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]; }
-      else if (drag.kind === 'vertex') z.p[drag.k] = [clampD(d), clampW(w)];
-      else z.p = drag.p0.map(q => [clampD(q[0] + d - drag.d), clampW(q[1] + w - drag.w)]);
+      if (drag.kind === 'new') { const a = drag.a, b = [clampD(d), clampW(w)]; z.p = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]; if (z.t === 'dead') z.p.forEach(q => q.push(DEAD_H)); }
+      else if (drag.kind === 'vertex') { z.p[drag.k][0] = clampD(d); z.p[drag.k][1] = clampW(w); }
+      else z.p = drag.p0.map(q => [clampD(q[0] + d - drag.d), clampW(q[1] + w - drag.w)].concat(q.slice(2)));
       dirty = true; draw();
     });
     const endDrag = () => {
@@ -200,6 +227,7 @@
     const pick = t => { if (!ctx.unit()) return; tool = tool === t ? null : t; $('zonaBox').open = true; draw(); };
     $('btnZonaMat').addEventListener('click', () => pick('mat'));
     $('btnZonaTop').addEventListener('click', () => pick('top'));
+    $('btnZonaDead').addEventListener('click', () => pick('dead'));
     $('btnZonaClear').addEventListener('click', () => { zones = []; sel = -1; tool = null; touch(); });
     $('btnZonaCancel').addEventListener('click', () => { forUnit = null; draw(); });
     $('btnZonaApply').addEventListener('click', () => { if (dirty) ctx.apply(zones.length ? copy(zones) : null); });

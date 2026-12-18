@@ -107,6 +107,10 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   El resultado indica cuántos m³ se recuperaron. El cajón del pistón nunca se trata como material.
 - **＋ Límite de altura**: dentro de la zona el llenado no pasa de la altura que escribas (metros sobre el piso).
   Sirve para delimitar el tope también en planta, no solo a lo largo.
+- **＋ Volumen muerto**: marca un sólido que resta volumen cuando la app no detecta el cajón del pistón, o para
+  curvas, refuerzos e irregularidades del volco. Al seleccionar la zona aparece la tabla de esquinas (A, B, C…)
+  con **una altura por punto**: todas iguales dan un bloque; con alturas distintas queda una rampa o cuña (por
+  ejemplo 0 m al pie y 0,90 m contra el frente). Lo descontado se suma al volumen muerto del resultado.
 - Las esquinas se arrastran; clic en un borde agrega una esquina y doble clic la quita. Al terminar, **Aplicar y
   recalcular**. Las zonas son de cada volco, se guardan con el registro y salen en el 3D (contorno magenta o
   azul), en los avisos y en el informe.

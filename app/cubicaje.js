@@ -217,6 +217,8 @@
                              // w = distancia al eje del volco (geom.wcc, + = derecha), en m.
                              //   t = 'mat': material pegado → sus puntos no cuentan; el fondo se reconstruye con el piso de alrededor
                              //   t = 'top': en la zona el llenado no pasa de h metros sobre el piso
+                             //   t = 'dead': volumen muerto u obstáculo marcado a mano; cada punto lleva su altura [d, w, h] y el
+                             //               sólido va del piso al plano que pasa por esos puntos (sirve para cuñas y rampas)
   };
 
   function analyze(cloud, userOpts) {
@@ -459,15 +461,16 @@
     let maskN = 0, holeN = 0, overhangN = 0;
     // Zonas dibujadas en planta: bit 1 = material pegado, bit 2 = tope propio de la zona
     const zones = cleanZones(opts.zones); opts.zones = zones.length ? zones : null;
-    const zone = new Uint8Array(NC), zTop = new Float32Array(NC).fill(Infinity); let anyMat = false;
+    const zone = new Uint8Array(NC), zTop = new Float32Array(NC).fill(Infinity), zDead = new Float32Array(NC); let anyMat = false;
     for (const z of zones) {
-      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]);
+      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), plane = z.t === 'dead' ? zonePlane(z) : null;
       const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
       const iw0 = Math.max(0, Math.floor((Math.min(...ws) + wcc - gw0) / cs)), iw1 = Math.min(NW - 1, Math.ceil((Math.max(...ws) + wcc - gw0) / cs));
       for (let il = il0; il <= il1; il++) for (let iw = iw0; iw <= iw1; iw++) {
         if (!inPoly(z.p, gl0 + (il + 0.5) * cs - lMin, gw0 + (iw + 0.5) * cs - wcc)) continue;
         const c = il * NW + iw;
-        if (z.t === 'top') { zone[c] |= 2; zTop[c] = Math.min(zTop[c], z.h); } else { zone[c] |= 1; anyMat = true; }
+        if (plane) { zone[c] |= 4; zDead[c] = Math.max(zDead[c], plane(gl0 + (il + 0.5) * cs - lMin, gw0 + (iw + 0.5) * cs - wcc)); }
+        else if (z.t === 'top') { zone[c] |= 2; zTop[c] = Math.min(zTop[c], z.h); } else { zone[c] |= 1; anyMat = true; }
       }
     }
     for (let il = 0; il < NL; il++) for (let iw = 0; iw < NW; iw++) {
@@ -632,6 +635,14 @@
       }
     }
 
+    // Volumen muerto u obstáculos marcados a mano: el material se apoya sobre ellos
+    let deadManual = 0;
+    for (let c = 0; c < NC; c++) if (mask[c] && (zone[c] & 4)) {
+      const hd = Math.min(zDead[c], top[c]), b0 = Math.min(bottom[c], top[c]);
+      if (hd < 0.005) continue;
+      if (hd > b0) { deadManual += (hd - b0) * cs * cs; bottom[c] = hd; }
+      dead[c] = 1;
+    }
     // Material pegado: el fondo reconstruido se suaviza (media de vecinos) y nunca queda por encima de lo escaneado
     // (después del cajón del pistón, que se detecta con lo escaneado y nunca se trata como material)
     let exclVol = 0, exclArea = 0, raw = null;
@@ -714,6 +725,7 @@
       rimHeightFront: rimAt(lFront, (wLeft(lFront) + wRight(lFront)) / 2),
       pitchDeg: pitch, rollDeg: roll,
       holePct: 100 * holeN / Math.max(1, maskN),
+      deadManual,                                             // volumen muerto agregado con zonas marcadas a mano
       excludedVolume: exclVol, excludedArea: exclArea,      // material pegado que se dejó de contar
       overhangPct: 100 * overhangN / Math.max(1, maskN),
       rimInliers: rimIn.length, rimSamples: rimL.length, rimRms: Math.sqrt(rimResid.reduce((s, v) => s + v * v, 0) / Math.max(1, rimResid.length)),
@@ -734,10 +746,20 @@
   /** Zonas válidas: polígono de 3 puntos o más; las de tope necesitan su altura */
   function cleanZones(list) {
     return (Array.isArray(list) ? list : []).map(z => {
-      const top = !!z && z.t === 'top';
-      return { t: top ? 'top' : 'mat', h: top ? +z.h : null,
-        p: (z && Array.isArray(z.p) ? z.p : []).map(q => [+q[0], +q[1]]).filter(q => isFinite(q[0]) && isFinite(q[1])) };
+      const t = z && (z.t === 'top' || z.t === 'dead') ? z.t : 'mat', top = t === 'top', dead = t === 'dead';
+      const p = (z && Array.isArray(z.p) ? z.p : []).map(q => dead ? [+q[0], +q[1], Math.max(0, isFinite(+q[2]) ? +q[2] : +z.h)] : [+q[0], +q[1]])
+        .filter(q => q.every(isFinite));
+      return { t, h: top ? +z.h : dead ? Math.max(0, ...p.map(q => q[2])) : null, p };
     }).filter(z => z.p.length >= 3 && (z.t === 'mat' || (isFinite(z.h) && z.h > 0.05 && z.h < 5)));
+  }
+  /** Altura del sólido de una zona 'dead' en (d, w): plano de mínimos cuadrados por sus puntos, sin salirse de sus alturas */
+  function zonePlane(z) {
+    const hs = z.p.map(q => q[2]), lo = Math.min(...hs), hi = Math.max(...hs);
+    if (hi - lo < 1e-4) return () => hi;
+    const md = z.p.reduce((a, q) => a + q[0], 0) / z.p.length, mw = z.p.reduce((a, q) => a + q[1], 0) / z.p.length;
+    const c = fitPlane3(z.p.map(q => q[0] - md), z.p.map(q => q[1] - mw), hs);
+    if (!c || !c.every(isFinite)) return () => hi;
+    return (d, w) => Math.max(lo, Math.min(hi, c[0] + c[1] * (d - md) + c[2] * (w - mw)));
   }
   /** ¿El punto (x, y) está dentro del polígono p? */
   function inPoly(p, x, y) {
@@ -914,5 +936,5 @@
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function norm(a) { return Math.hypot(a[0], a[1], a[2]); }
 
-  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, zipIndex, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, cleanNodes, topProfile, cleanZones, inPoly, DEFAULTS };
+  global.Cubicaje = { readCloudLog, loadFromFiles, loadFromUrl, filesFromZip, zipIndex, analyze, volumeAtDrop, deadAtDrop, fillCurve, surfaceAt, splitDual, frontFirst, aforo, cleanNodes, topProfile, cleanZones, inPoly, zonePlane, DEFAULTS };
 })(window);
