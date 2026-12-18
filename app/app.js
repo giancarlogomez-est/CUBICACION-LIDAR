@@ -1309,9 +1309,9 @@
     const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, zoom: 0.88, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
     G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(true); Z.draw(true);
     const png = id => $(id).toDataURL('image/png');
-    const hayZonas = Z.applied(u).some(z => S.rpTec || z.t !== 'del'), tblAdj = Z.adjustTable(u, esc), imgZona = hayZonas ? png('cvZona') : '', imgPerf = hayZonas ? Z.profiles(u) : []; Z.draw();
+    const hayZonas = Z.applied(u).some(z => S.rpTec || z.t !== 'del'), TEC = !!S.rpTec, tblAdj = TEC ? Z.adjustTable(u, esc) : '', imgZona = hayZonas ? png('cvZona') : '', imgPerf = hayZonas ? Z.profiles(u) : []; Z.draw();
     const custom = u.opts.planeMode === 'custom', imgTope = custom ? png('cvTope') : '';
-    const topeNota = `<div class="rp-note">Lámina y contorno azul: tope máximo de llenado${custom ? ' <b>delimitado a mano</b>' : ''}.</div>`;
+    const topeNota = `<div class="rp-note">Lámina y contorno azul: tope máximo de llenado${custom && TEC ? ' <b>delimitado a mano</b>' : ''}.</div>`;
     T.draw();
     const D = Visor3D.deadShapeOf(u), m = manualOf(f, i), d = m ? (s.volume - m) / m * 100 : null;
     const af = aforoRows(i, 0.10), half = Math.ceil(af.length / 2);
@@ -1325,18 +1325,18 @@
           ${tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde')}
           ${tr('Medición manual (flexómetro)', m ? fmt(m) + ' m³ · diferencia ' + sgnPct(d) : '—')}
           ${tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}
-          ${tr('Tope de llenado', criterio(u.opts))}${u.opts.swapEnds ? tr('Frente y compuerta', extremos(u.opts)) : ''}${hayZonas ? tr('Zonas en planta', Z.text(u, true)) : ''}</table></div>` : ''}
+          ${TEC || !custom ? tr('Tope de llenado', criterio(u.opts)) : ''}${TEC && u.opts.swapEnds ? tr('Frente y compuerta', extremos(u.opts)) : ''}${TEC && hayZonas ? tr('Zonas en planta', Z.text(u, true)) : ''}</table></div>` : ''}
         <div class="rp-box"><h3>Modelo 3D del volco (nube de puntos LiDAR)</h3>${imgVolco ? `<img class="rp-img" src="${imgVolco}">${topeNota}` : '—'}</div>
         <div class="rp-box"><h3>Modelo 3D con llenado asignado (${fmt(F.pct, 0)} % · ${fmt(F.volume)} m³)</h3>${imgFill ? `<img class="rp-img" src="${imgFill}">${topeNota}` : '—'}</div>
         <div class="rp-box rp-full ${tm ? '' : 'rp-break'}"><h3>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo · rayado = volumen muerto)</h3><img class="rp-img rp-w" src="${png('cvPlan')}"></div>
         <div class="rp-box"><h3>Corte longitudinal (centro): compuerta → frente</h3><img class="rp-img rp-w" src="${png('cvLong')}"></div>
         <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
-        ${hayZonas ? `<div class="rp-box rp-full"><h3>Zonas delimitadas en planta (color = altura del fondo escaneado)</h3><img class="rp-img rp-w" src="${imgZona}">
-          <div class="rp-note">${esc(Z.describe(u))}. ${s.excludedArea > 0 ? `El material pegado no se cuenta: su fondo se reconstruyó con el piso de alrededor y la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba.` : ''}</div>
-          ${imgPerf.map(q => `<h3 style="margin-top:8px">Zona ${q.i + 1}: ${q.title}</h3><img class="rp-img rp-w" src="${q.src}">`).join('')}</div>` : ''}
+        ${hayZonas ? `<div class="rp-box rp-full"><h3>${TEC ? 'Zonas delimitadas en planta' : 'Planta del volco'} (color = altura del fondo escaneado)</h3><img class="rp-img rp-w" src="${imgZona}">
+          <div class="rp-note"${TEC ? '' : ' data-solo-tec'}>${esc(Z.describe(u))}. ${s.excludedArea > 0 ? `El material pegado no se cuenta: su fondo se reconstruyó con el piso de alrededor y la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba.` : ''}</div>
+          ${imgPerf.map(q => `<h3 style="margin-top:8px">Zona ${q.i + 1}: ${TEC ? q.title : 'vista en altura'}</h3><img class="rp-img rp-w" src="${q.src}">`).join('')}</div>` : ''}
         ${tblAdj ? `<div class="rp-box rp-full"><h3>Ajustes hechos a mano y su efecto en la capacidad${tm ? ' · ' + UNAME[i] : ''}</h3>${tblAdj}</div>` : ''}
-        ${custom ? `<div class="rp-box rp-full"><h3>Tope máximo de llenado personalizado (vista lateral: compuerta → frente)</h3><img class="rp-img rp-w" src="${imgTope}">
-          <div class="rp-note">Puntos del tope (distancia desde la compuerta → altura sobre el piso): ${u.opts.topNodes.map(n => `${fmt(n[0])} m → ${fmt(n[1])} m`).join(' · ')}. Entre puntos el tope es recto; de lado a lado es horizontal respecto al piso.</div></div>` : ''}
+        ${custom ? `<div class="rp-box rp-full"><h3>Tope máximo de llenado${TEC ? ' personalizado' : ''} (vista lateral: compuerta → frente)</h3><img class="rp-img rp-w" src="${imgTope}">
+          <div class="rp-note"${TEC ? '' : ' data-solo-tec'}>Puntos del tope (distancia desde la compuerta → altura sobre el piso): ${u.opts.topNodes.map(n => `${fmt(n[0])} m → ${fmt(n[1])} m`).join(' · ')}. Entre puntos el tope es recto; de lado a lado es horizontal respecto al piso.</div></div>` : ''}
         <div class="rp-box rp-full"><h3>Volumen muerto: cajón del gato hidráulico</h3>
           ${D ? `<table style="margin-bottom:6px">${tr('Forma', 'cuña trapezoidal ajustada con la nube de puntos')}
             ${tr('Base / arriba (desde la pared del frente)', `${fmt(D.lFront - D.a)} m / ${fmt(D.lFront - Math.min(D.lFront, D.a + D.b * D.hTop))} m`)}
@@ -1431,7 +1431,7 @@
           tr('Medición manual (flexómetro)', f.volManual ? fmt(f.volManual) + ' m³' + (f.largo ? ` (${fmt(f.largo)} × ${fmt(f.ancho)} × ${fmt(f.alto)} m)` : '') : '—') +
           tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d)) +
           tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`) +
-          tr('Tope de llenado', criterio(us[0].opts)) + (us[0].opts.swapEnds ? tr('Frente y compuerta', extremos(us[0].opts)) : '') + (Z.applied(us[0]).some(z => S.rpTec || z.t !== 'del') ? tr('Zonas en planta', Z.text(us[0], true)) : '')}
+          (S.rpTec || us[0].opts.planeMode !== 'custom' ? tr('Tope de llenado', criterio(us[0].opts)) : '') + (S.rpTec && us[0].opts.swapEnds ? tr('Frente y compuerta', extremos(us[0].opts)) : '') + (S.rpTec && Z.applied(us[0]).length ? tr('Zonas en planta', Z.text(us[0], true)) : '')}
           ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table>
           ${us.map((u, i) => u.recalc ? `<div class="rp-note rp-aviso">⚠ ${esc(recalcTxt(u, tm ? UNAME[i] + ': ' : ''))}</div>` : '').join('')}</div>
         ${tm ? `<div class="rp-box rp-full"><h3>Esquema del tráiler y llenado asignado</h3><img class="rp-img rp-w" src="${imgTrain}"></div>` : ''}
@@ -1446,6 +1446,7 @@
     // (decode() no sirve aquí: el reporte está oculto en pantalla y nunca resuelve)
     await Promise.all([...$('report').querySelectorAll('img')].map(im => im.complete ? null :
       new Promise(r => { im.onload = im.onerror = r; setTimeout(r, 2000); })));
+    $('report').querySelectorAll('[data-solo-tec]').forEach(e => e.remove());      // notas que solo lleva el informe técnico
     return true;
   }
 

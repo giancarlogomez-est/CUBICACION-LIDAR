@@ -130,8 +130,8 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   muestra de nuevo) y **Deshacer** (la quita y recalcula de una vez). La limpieza de puntos (quitar) corrige
   errores de lectura del escaneo y **no aparece en el reporte final**; sí queda guardada en el registro.
 
-**Dos PDF.** *Reporte final / PDF* es el que firma el conductor (`añomesdía_PLACA_medicion Lidar`): no menciona
-la limpieza de puntos. *Informe técnico / PDF* (`añomesdía_PLACA_informe tecnico Lidar`) es de uso interno y
+**Dos PDF.** *Reporte final / PDF* es el que firma el conductor (`añomesdía_PLACA_medicion Lidar`): muestra los
+esquemas (planta, vistas en altura, tope) pero no menciona los ajustes hechos a mano ni la limpieza de puntos. *Informe técnico / PDF* (`añomesdía_PLACA_informe tecnico Lidar`) es de uso interno y
 lleva todas las modificaciones, incluida la limpieza: cuántos puntos se quitaron, dónde y su efecto.
 - **⬚ Ajustar contorno** (hasta dónde se mide): si la app deja volco sin medir (por ejemplo, el frente quedó
   corto) o mide de más, este botón pone sobre la planta el contorno detectado como una línea a trazos. Se
