@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.14.0">
+<link rel="stylesheet" href="estilos.css?v=2.15.0">
 </head>
 <body>
 <header class="top">
@@ -298,6 +298,10 @@
             <figcaption id="zonaHelp"></figcaption>
             <canvas id="cvZona" height="300"></canvas>
           </figure>
+          <figure id="zonaAltFig" class="hidden">
+            <figcaption><b>Vista en altura del volumen muerto.</b> Gris = nube de puntos dentro de la zona · marrón = fondo escaneado · azul a trazos = nivel de llenado · naranja = volumen que se resta. <b>Arrastra los puntos</b> para marcar dónde sube y baja; clic en la línea agrega un punto y doble clic lo quita (así se hace un trapecio: pie a 0, cara inclinada y techo plano). <button class="small" id="btnZonaScan" title="Ajusta el perfil al fondo escaneado dentro de la zona">Seguir el perfil escaneado</button></figcaption>
+            <canvas id="cvZonaAlt" height="250"></canvas>
+          </figure>
           <div class="topefoot">
             <div><table class="topetbl" id="zonaTbl"></table><table class="topetbl" id="zonaPts" style="margin-top:8px"></table></div>
             <div class="topeact">
@@ -501,15 +505,15 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.14.0"></script>
-<script src="estado.js?v=2.14.0"></script>
-<script src="registro.js?v=2.14.0"></script>
-<script src="visor3d.js?v=2.14.0"></script>
-<script src="graficos.js?v=2.14.0"></script>
-<script src="tope.js?v=2.14.0"></script>
-<script src="zonas.js?v=2.14.0"></script>
-<script src="nube.js?v=2.14.0"></script>
-<script src="app.js?v=2.14.0"></script>
-<script src="pwa.js?v=2.14.0"></script>
+<script src="cubicaje.js?v=2.15.0"></script>
+<script src="estado.js?v=2.15.0"></script>
+<script src="registro.js?v=2.15.0"></script>
+<script src="visor3d.js?v=2.15.0"></script>
+<script src="graficos.js?v=2.15.0"></script>
+<script src="tope.js?v=2.15.0"></script>
+<script src="zonas.js?v=2.15.0"></script>
+<script src="nube.js?v=2.15.0"></script>
+<script src="app.js?v=2.15.0"></script>
+<script src="pwa.js?v=2.15.0"></script>
 </body>
 </html>

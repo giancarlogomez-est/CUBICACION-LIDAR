@@ -781,13 +781,19 @@
   function cleanZones(list) {
     return (Array.isArray(list) ? list : []).map(z => {
       const t = z && (z.t === 'top' || z.t === 'dead') ? z.t : 'mat', top = t === 'top', dead = t === 'dead';
-      const p = (z && Array.isArray(z.p) ? z.p : []).map(q => dead ? [+q[0], +q[1], Math.max(0, isFinite(+q[2]) ? +q[2] : +z.h)] : [+q[0], +q[1]])
+      const p = (z && Array.isArray(z.p) ? z.p : []).map(q => dead ? [+q[0], +q[1], Math.max(0, isFinite(+q[2]) ? +q[2] : isFinite(+z.h) ? +z.h : 0)] : [+q[0], +q[1]])
         .filter(q => q.every(isFinite));
-      return { t, h: top ? +z.h : dead ? Math.max(0, ...p.map(q => q[2])) : null, p };
+      // perfil en altura del sólido a lo largo del volco: [[d, h], …] (como el tope: recto entre puntos, constante fuera)
+      let prof = dead && z && Array.isArray(z.prof) ? z.prof.map(n => [+n[0], +n[1]]).filter(n => isFinite(n[0]) && isFinite(n[1]) && n[1] >= 0 && n[1] < 5).sort((a, b) => a[0] - b[0]) : null;
+      if (prof && prof.length < 2) prof = null;
+      const out = { t, h: top ? +z.h : dead ? Math.max(0, ...(prof || p).map(q => q[prof ? 1 : 2])) : null, p };
+      if (prof) out.prof = prof;
+      return out;
     }).filter(z => z.p.length >= 3 && (z.t === 'mat' || (isFinite(z.h) && z.h > 0.05 && z.h < 5)));
   }
   /** Altura del sólido de una zona 'dead' en (d, w): plano de mínimos cuadrados por sus puntos, sin salirse de sus alturas */
   function zonePlane(z) {
+    if (z.prof && z.prof.length) return d => topProfile(z.prof, d);      // perfil dibujado en el corte longitudinal
     const hs = z.p.map(q => q[2]), lo = Math.min(...hs), hi = Math.max(...hs);
     if (hi - lo < 1e-4) return () => hi;
     const md = z.p.reduce((a, q) => a + q[0], 0) / z.p.length, mw = z.p.reduce((a, q) => a + q[1], 0) / z.p.length;

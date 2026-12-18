@@ -1306,7 +1306,7 @@
     const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, zoom: 0.88, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
     G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(true); Z.draw(true);
     const png = id => $(id).toDataURL('image/png');
-    const hayZonas = Z.applied(u).length > 0, imgZona = hayZonas ? png('cvZona') : ''; Z.draw();
+    const hayZonas = Z.applied(u).length > 0, imgZona = hayZonas ? png('cvZona') : '', imgPerf = hayZonas ? Z.profiles(u) : []; Z.draw();
     const custom = u.opts.planeMode === 'custom', imgTope = custom ? png('cvTope') : '';
     const topeNota = `<div class="rp-note">Lámina y contorno azul: tope máximo de llenado${custom ? ' <b>delimitado a mano</b>' : ''}.</div>`;
     T.draw();
@@ -1329,7 +1329,8 @@
         <div class="rp-box"><h3>Corte longitudinal (centro): compuerta → frente</h3><img class="rp-img rp-w" src="${png('cvLong')}"></div>
         <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
         ${hayZonas ? `<div class="rp-box rp-full"><h3>Zonas delimitadas en planta (color = altura del fondo escaneado)</h3><img class="rp-img rp-w" src="${imgZona}">
-          <div class="rp-note">${esc(Z.describe(u))}. ${s.excludedArea > 0 ? `El material pegado no se cuenta: su fondo se reconstruyó con el piso de alrededor y la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba.` : ''}</div></div>` : ''}
+          <div class="rp-note">${esc(Z.describe(u))}. ${s.excludedArea > 0 ? `El material pegado no se cuenta: su fondo se reconstruyó con el piso de alrededor y la capacidad incluye ${fmt(s.excludedVolume)} m³ que ese material ocupaba.` : ''}</div>
+          ${imgPerf.map(q => `<h3 style="margin-top:8px">Zona ${q.i + 1}: volumen muerto marcado a mano, vista en altura</h3><img class="rp-img rp-w" src="${q.src}">`).join('')}</div>` : ''}
         ${(s.adjust || []).length ? `<div class="rp-box rp-full"><h3>Ajustes hechos a mano y su efecto en la capacidad${tm ? ' · ' + UNAME[i] : ''}</h3>${Z.adjustTable(u, esc)}</div>` : ''}
         ${custom ? `<div class="rp-box rp-full"><h3>Tope máximo de llenado personalizado (vista lateral: compuerta → frente)</h3><img class="rp-img rp-w" src="${imgTope}">
           <div class="rp-note">Puntos del tope (distancia desde la compuerta → altura sobre el piso): ${u.opts.topNodes.map(n => `${fmt(n[0])} m → ${fmt(n[1])} m`).join(' · ')}. Entre puntos el tope es recto; de lado a lado es horizontal respecto al piso.</div></div>` : ''}

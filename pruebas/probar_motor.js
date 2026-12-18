@@ -110,6 +110,9 @@ if (scans.length >= 2) {
     `material ${f3(a.adjust[0].dv)} · límite ${f3(b.adjust[0].dv)} · muerto ${f3(dz.adjust[0].dv)}`);
   const tp = Cubicaje.analyze(cloud, { planeMode: 'custom', topNodes: [[0, r.depthCenter - 0.1], [len, r.depthCenter - 0.1]] });
   check('el tope a mano informa su cambio frente al borde automático (±0,005 m³)', tp.adjust.length === 1 && tp.adjust[0].kind === 'tope' && Math.abs(tp.adjust[0].dv - (tp.volume - r.volume)) < 0.005, `${f3(tp.adjust[0].dv)} vs ${f3(tp.volume - r.volume)}`);
+  // muerto trapezoidal: pie a 0, sube en 0,5 m hasta 0,8 m y sigue plano 0,5 m → área del perfil 0,6 m² × 1 m de ancho
+  const tz = Cubicaje.analyze(cloud, { zones: [{ t: 'dead', p: [[2, -0.5], [3, -0.5], [3, 0.5], [2, 0.5]], prof: [[2, 0], [2.5, 0.8], [3, 0.8]] }] });
+  check('volumen muerto con perfil trapezoidal resta ≈ 0,60 m³ (±0,04)', Math.abs(r.volume - tz.volume - 0.60) < 0.04 && Math.abs(tz.adjust[0].dv + 0.60) < 0.04, f3(r.volume - tz.volume));
   const sw = Cubicaje.analyze(cloud, { swapEnds: true });
   check('frente y compuerta a mano: se invierten los extremos y se informa el cambio', sw.opts.swapEnds === true && Math.abs(sw.length - r.length) < 0.05 && Math.abs(sw.frontTop - r.tailTop) < 0.05
     && sw.adjust.length === 1 && sw.adjust[0].kind === 'ends' && Math.abs(sw.adjust[0].dv - (sw.volume - r.volume)) < 0.005, `${f3(sw.volume)} vs ${f3(r.volume)} · frente ${f3(sw.frontTop)} / compuerta ${f3(sw.tailTop)}`);

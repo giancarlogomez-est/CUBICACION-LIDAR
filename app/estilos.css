@@ -154,7 +154,7 @@ table.bd .sub { display: block; color: var(--muted); font-size: 12px; font-weigh
 .topebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
 .topemode { font-size: 13px; font-weight: 700; color: #1f4fa8; background: #e8f0fe; border-radius: 999px; padding: 4px 11px; margin-right: 4px; }
 .topemode.dirty { color: #8a4b00; background: #fff1d6; }
-#cvTope, #cvZona { touch-action: none; }
+#cvTope, #cvZona, #cvZonaAlt { touch-action: none; }
 .topetbl select { padding: 4px 6px; font: inherit; border: 1px solid #c9d1cc; border-radius: 6px; }
 .topetbl tr.sel td { background: #f3f6f4; }
 .topebar button.active { outline: 2px solid #2f9a41; }

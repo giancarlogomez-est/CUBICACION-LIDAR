@@ -114,10 +114,13 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   El resultado indica cuántos m³ se recuperaron. El cajón del pistón nunca se trata como material.
 - **＋ Límite de altura**: dentro de la zona el llenado no pasa de la altura que escribas (metros sobre el piso).
   Sirve para delimitar el tope también en planta, no solo a lo largo.
-- **＋ Volumen muerto**: marca un sólido que resta volumen cuando la app no detecta el cajón del pistón, o para
-  curvas, refuerzos e irregularidades del volco. Al seleccionar la zona aparece la tabla de esquinas (A, B, C…)
-  con **una altura por punto**: todas iguales dan un bloque; con alturas distintas queda una rampa o cuña (por
-  ejemplo 0 m al pie y 0,90 m contra el frente). Lo descontado se suma al volumen muerto del resultado.
+- **＋ Volumen muerto**: marca en planta un sólido que resta volumen cuando la app no detecta el cajón del
+  pistón, o para curvas, refuerzos e irregularidades del volco. Al marcar la zona aparece debajo la **vista en
+  altura**: el corte longitudinal y el transversal de la nube de puntos dentro de la zona, con el fondo
+  escaneado en marrón. Ahí se dibuja el **perfil** del muerto arrastrando sus puntos (clic en la línea agrega
+  uno, doble clic lo quita): pie a 0, cara inclinada y techo plano dan el trapecio típico del cajón del gato.
+  El perfil arranca siguiendo el fondo escaneado; **Seguir el perfil escaneado** lo vuelve a ajustar. Lo
+  descontado se suma al volumen muerto del resultado y la vista en altura sale en el informe.
 - **Registro de ajustes**: el informe trae la tabla *Ajustes hechos a mano y su efecto en la capacidad*, con una
   fila por cada zona y por el tope dibujado a mano: cómo se definió, su área y cuántos m³ sumó o restó, más la
   capacidad sin ajustes y con ellos. La tabla de zonas en pantalla muestra el mismo cambio por zona.
