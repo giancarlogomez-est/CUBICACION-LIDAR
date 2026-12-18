@@ -752,7 +752,7 @@
     } });
   // Editor de zonas en planta (por volco): material pegado que no debe restar y límites de altura por zona
   const Z = ZonasEditor({ $, fmt, setupCanvas: G.setupCanvas, unit: cur,
-    canEdit: () => S.slots.filter(Boolean).length >= need(),
+    canEdit: () => S.slots.filter(Boolean).length >= need(), tec: () => !!S.rpTec,
     apply: async zones => { S.zones[S.ui] = zones; await analyzeCurrent(); } });
   /** Texto de la orientación del volco (quién decidió cuál extremo es el frente) */
   const extremos = o => o.swapEnds ? 'Elegidos a mano (invertidos respecto a la detección automática)' : 'Detección automática (frente = extremo más alto)';
@@ -1309,7 +1309,7 @@
     const imgGolpes = snapshotWith(viewerCond, { bg: RP_BG, zoom: 0.88, view: 'home', opt: { points: true, fill: false, colorMode: 2, size: 2.5 } }, 900);
     G.drawPlan(); G.drawLong(); G.drawCross(); G.drawDead(); G.drawCondition(); T.draw(true); Z.draw(true);
     const png = id => $(id).toDataURL('image/png');
-    const hayZonas = Z.applied(u).some(z => z.t !== 'del'), tblAdj = Z.adjustTable(u, esc), imgZona = hayZonas ? png('cvZona') : '', imgPerf = hayZonas ? Z.profiles(u) : []; Z.draw();
+    const hayZonas = Z.applied(u).some(z => S.rpTec || z.t !== 'del'), tblAdj = Z.adjustTable(u, esc), imgZona = hayZonas ? png('cvZona') : '', imgPerf = hayZonas ? Z.profiles(u) : []; Z.draw();
     const custom = u.opts.planeMode === 'custom', imgTope = custom ? png('cvTope') : '';
     const topeNota = `<div class="rp-note">Lámina y contorno azul: tope máximo de llenado${custom ? ' <b>delimitado a mano</b>' : ''}.</div>`;
     T.draw();
@@ -1367,6 +1367,16 @@
     document.title = pdfName(S.rec.form);      // Chrome/Edge usan el título de la página como nombre del PDF
     setTimeout(() => window.print(), 150);
   });
+  // Informe técnico: el mismo reporte con TODAS las modificaciones (también la limpieza de puntos). El reporte final,
+  // que firma el conductor, no menciona la limpieza.
+  $('btnPrintTec').addEventListener('click', async () => {
+    if (!S.rec) return;
+    S.rpTec = true; let ok = false;
+    try { ok = await buildReport(false); } finally { S.rpTec = false; }
+    if (!ok) return;
+    document.title = pdfName(S.rec.form).replace('_medicion Lidar', '_informe tecnico Lidar');
+    setTimeout(() => window.print(), 150);
+  });
   /** logo como data URL (para que el informe guardado en la carpeta lo lleve incluido) */
   async function logoData() {
     if (S.cfg.logo) return S.cfg.logo;
@@ -1396,7 +1406,7 @@
     selectUnit(keep); cuts.open = wasOpen; tb.open = tbOpen; zb.open = zbOpen;
     const F = us[0].fill, cfg = S.cfg, logo = await logoData() || 'logo-ccsn.png', fotos = rec.photos || [];
     $('report').innerHTML = (cfg.rpFormato ? formatoOficial(f, firmas, logo, tm) : '') + `
-      <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>Reporte de cubicación · ${esc(claseName(f, S.tipo))} · LiDAR</h1>
+      <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>${S.rpTec ? 'Informe técnico de cubicación' : 'Reporte de cubicación'} · ${esc(claseName(f, S.tipo))} · LiDAR</h1>
         <div>${esc([cfg.org, cfg.proyecto].filter(Boolean).join(' · '))}</div></div><div class="rp-date">Fecha: ${fmtDate(f.fecha)}${v.state !== 'none' ? '<br>Vigente hasta: ' + v.exp.toLocaleDateString('es-CO') : ''}<br>Escaneo: ${esc(us.map(u => u.scan.name).filter((x, i, a) => a.indexOf(x) === i).join(' + '))}<br>${rec.scan.date ? new Date(rec.scan.date).toLocaleString('es-CO') : ''}</div></div>
       <div class="rp-grid">
         <div class="rp-col"><div class="rp-box"><h3>Datos del vehículo</h3><table>
@@ -1421,7 +1431,7 @@
           tr('Medición manual (flexómetro)', f.volManual ? fmt(f.volManual) + ' m³' + (f.largo ? ` (${fmt(f.largo)} × ${fmt(f.ancho)} × ${fmt(f.alto)} m)` : '') : '—') +
           tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d)) +
           tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`) +
-          tr('Tope de llenado', criterio(us[0].opts)) + (us[0].opts.swapEnds ? tr('Frente y compuerta', extremos(us[0].opts)) : '') + (Z.applied(us[0]).some(z => z.t !== 'del') ? tr('Zonas en planta', Z.text(us[0], true)) : '')}
+          tr('Tope de llenado', criterio(us[0].opts)) + (us[0].opts.swapEnds ? tr('Frente y compuerta', extremos(us[0].opts)) : '') + (Z.applied(us[0]).some(z => S.rpTec || z.t !== 'del') ? tr('Zonas en planta', Z.text(us[0], true)) : '')}
           ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table>
           ${us.map((u, i) => u.recalc ? `<div class="rp-note rp-aviso">⚠ ${esc(recalcTxt(u, tm ? UNAME[i] + ': ' : ''))}</div>` : '').join('')}</div>
         ${tm ? `<div class="rp-box rp-full"><h3>Esquema del tráiler y llenado asignado</h3><img class="rp-img rp-w" src="${imgTrain}"></div>` : ''}

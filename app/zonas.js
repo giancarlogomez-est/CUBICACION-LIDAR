@@ -39,9 +39,10 @@
     const defTop = u => r2(Math.max(0.2, u.summary.depthCenter - 0.2));
 
     /** Texto de las zonas aplicadas a un volco (detalle, informe) */
-    /** pdf: en el informe no se menciona la limpieza de puntos (son errores de lectura del escaneo) */
+    const tec = () => !!(ctx.tec && ctx.tec());      // informe técnico: lleva todo, también la limpieza de puntos
+    /** pdf: en el reporte final no se menciona la limpieza de puntos (son errores de lectura del escaneo) */
     function text(u, pdf) {
-      const zs = applied(u).filter(z => !pdf || z.t !== 'del'); if (!zs.length) return 'Ninguna';
+      const zs = applied(u).filter(z => !pdf || tec() || z.t !== 'del'); if (!zs.length) return 'Ninguna';
       const m = zs.filter(z => z.t === 'mat').length, dn = zs.filter(z => z.t === 'dead').length, dl = zs.filter(z => z.t === 'del').length, kp = zs.filter(z => z.t === 'keep').length, lm = zs.filter(z => z.t === 'lim').length, t = zs.length - m - dn - dl - kp - lm, out = [];
       if (lm) out.push('contorno del volco ajustado a mano');
       if (kp) out.push(`${kp} que devuelve${kp === 1 ? '' : 'n'} puntos (${(u.summary.restoredPoints || 0).toLocaleString('es-CO')} puntos · ${fmt(u.summary.restoredArea || 0)} m²)`);
@@ -59,7 +60,7 @@
       : z.t === 'dead' ? 'sólido que resta · perfil en altura (distancia desde la compuerta → altura): ' + profTxt(z, u.geom) : 'el llenado no pasa de ' + fmt(z.h) + ' m sobre el piso';
     /** Ajustes hechos a mano en un volco y cuánto cambió la capacidad cada uno (para el informe) */
     function adjustTable(u, esc) {
-      const adj = (u.summary.adjust || []).filter(a => a.kind !== 'del'); if (!adj.length) return '';      // la limpieza de puntos no va al informe
+      const adj = (u.summary.adjust || []).filter(a => tec() || a.kind !== 'del'); if (!adj.length) return '';      // la limpieza de puntos no va al informe
       const zs = applied(u), K = { mat: 'material pegado', dead: 'volumen muerto a mano', top: 'límite de altura', keep: 'puntos devueltos al cálculo' };
       const rows = adj.map(a => {
         if (a.kind === 'del') { const dz = zs.map((z, k) => [z, k]).filter(q => q[0].t === 'del');
@@ -84,7 +85,7 @@
          <tr><td colspan="3"><b>Capacidad a ras con los ajustes</b></td><td ${td}><b>${fmt(u.summary.volume)} m³</b></td></tr></table>
          <div class="rp-note">Cada ajuste se mide por separado con el resto del cálculo como quedó; si dos zonas se montan, la parte común cuenta en ambas.</div>`;
     }
-    const describe = u => applied(u).map((z, i) => z.t === 'del' ? '' : `Zona ${i + 1}: ${z.t === 'mat' ? 'material pegado' : z.t === 'lim' ? 'contorno del volco ajustado a mano' : z.t === 'keep' ? 'puntos devueltos al cálculo' : z.t === 'del' ? 'limpieza manual de puntos, ' + rango(z) : z.t === 'dead' ? 'volumen muerto, perfil ' + profTxt(z, u.geom) : 'llenado hasta ' + fmt(z.h) + ' m'} (${fmt(area(z))} m²)`).filter(Boolean).join(' · ');
+    const describe = u => applied(u).map((z, i) => z.t === 'del' && !tec() ? '' : `Zona ${i + 1}: ${z.t === 'mat' ? 'material pegado' : z.t === 'lim' ? 'contorno del volco ajustado a mano' : z.t === 'keep' ? 'puntos devueltos al cálculo' : z.t === 'del' ? 'limpieza manual de puntos, ' + rango(z) : z.t === 'dead' ? 'volumen muerto, perfil ' + profTxt(z, u.geom) : 'llenado hasta ' + fmt(z.h) + ' m'} (${fmt(area(z))} m²)`).filter(Boolean).join(' · ');
 
     function sync(u) {
       const can = ctx.canEdit(), n = applied(u).length;
@@ -245,7 +246,7 @@
     /** Imágenes del perfil de cada zona de volumen muerto aplicada (para el informe) */
     function profiles(u) {
       const out = [];
-      copy(applied(u)).forEach((z, i) => { if (z.t !== 'dead') return; drawAlt(u, z, i, true); if ($('cvZonaAlt').clientWidth) out.push({ i, title: z.t === 'del' ? 'limpieza manual de puntos (lo que quedó después de quitar), vista en altura' : 'volumen muerto marcado a mano, vista en altura', src: $('cvZonaAlt').toDataURL('image/png') }); });
+      copy(applied(u)).forEach((z, i) => { if (z.t !== 'dead' && !(tec() && z.t === 'del')) return; drawAlt(u, z, i, true); if ($('cvZonaAlt').clientWidth) out.push({ i, title: z.t === 'del' ? 'limpieza manual de puntos (lo que quedó después de quitar), vista en altura' : 'volumen muerto marcado a mano, vista en altura', src: $('cvZonaAlt').toDataURL('image/png') }); });
       drawAlt(u, zones[sel], sel, false);
       return out;
     }
@@ -302,7 +303,7 @@
       // zonas
       const list = clean ? applied(u) : zones;
       list.forEach((z, i) => {
-        if (clean ? z.t === 'del' : hidden(i)) return;      // informe: sin la limpieza de puntos
+        if (clean ? z.t === 'del' && !tec() : hidden(i)) return;      // informe: sin la limpieza de puntos
         const col = COL[z.t], on = !clean && i === sel;
         c.beginPath(); z.p.forEach((q, k) => k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath();
         c.globalAlpha = z.t === 'lim' ? 0 : on ? 0.30 : 0.20; c.fillStyle = col; c.fill(); c.globalAlpha = 1;

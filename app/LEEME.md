@@ -128,7 +128,11 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   Las zonas de **quitar** y **devolver puntos**, una vez aplicadas, dejan de dibujarse en la planta para poder
   marcar otra encima; siguen vigentes y aparecen en la tabla **Cambios de puntos ya aplicados**, con **Ver** (la
   muestra de nuevo) y **Deshacer** (la quita y recalcula de una vez). La limpieza de puntos (quitar) corrige
-  errores de lectura del escaneo y **no aparece en el informe PDF**; sí queda guardada en el registro.
+  errores de lectura del escaneo y **no aparece en el reporte final**; sí queda guardada en el registro.
+
+**Dos PDF.** *Reporte final / PDF* es el que firma el conductor (`añomesdía_PLACA_medicion Lidar`): no menciona
+la limpieza de puntos. *Informe técnico / PDF* (`añomesdía_PLACA_informe tecnico Lidar`) es de uso interno y
+lleva todas las modificaciones, incluida la limpieza: cuántos puntos se quitaron, dónde y su efecto.
 - **⬚ Ajustar contorno** (hasta dónde se mide): si la app deja volco sin medir (por ejemplo, el frente quedó
   corto) o mide de más, este botón pone sobre la planta el contorno detectado como una línea a trazos. Se
   arrastran el **frente**, la **compuerta** o los **costados** (o las esquinas) hasta donde va el volco; la
