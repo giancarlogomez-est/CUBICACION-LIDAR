@@ -20,7 +20,7 @@
     const DEAD_H = 0.5;        // altura inicial de una zona de volumen muerto (m)
     const H_SCALE = 0.30;      // altura del fondo que corresponde al color más oscuro (m)
     let zones = [];            // zonas en edición
-    let dirty = false, forUnit = null, sel = -1, tool = null, drag = null, plot = null, bg = null, alt = null, adrag = -1, aside = 'L';
+    let dirty = false, forUnit = null, sel = -1, tool = null, drag = null, plot = null, bg = null, alt = null, adrag = -1, aside = 'L', altM = null, mdrag = null;
 
     const r2 = v => Math.round(v * 100) / 100;
     const hidden = i => !!zones[i].done && i !== sel;      // zona de puntos ya aplicada y no seleccionada
@@ -214,9 +214,9 @@
       const isDel = !!z && (z.t === 'del' || isMat), R = isMat ? { h0: Math.min(...z.p.map(q => q[2])), h1: Math.max(...z.p.map(q => q[3])) } : z;
       const pln = k => Cubicaje.zonePlane({ p: z.p.map(q => [q[0], q[1], q[k]]) }), loF = isMat ? pln(2) : () => R.h0, hiF = isMat ? pln(3) : () => R.h1;
       const fig = $('zonaAltFig'), show = !!z && (isDel || (z.t === 'dead' && Array.isArray(z.prof) && z.prof.length > 1)) && !(drag && drag.kind === 'new');
-      fig.classList.toggle('hidden', !show); alt = null; if (!show) return;
+      fig.classList.toggle('hidden', !show); alt = null; altM = null; if (!show) return;
       const cv = $('cvZonaAlt'); if (!cv.clientWidth) return;
-      $('zonaAltTxt').innerHTML = isMat ? '<b>Vista en altura del material pegado.</b> Gris = nube de puntos dentro de la zona · magenta = puntos que se toman como material y no cuentan (entre la cara inferior y la superior) · azul a trazos = nivel de llenado. Las alturas de cada esquina se cambian en la tabla de abajo.' : isDel ? '<b>Vista en altura de la limpieza.</b> Gris = nube de puntos dentro de la zona · morado = puntos que se quitan (franja entre las dos alturas de la tabla) · azul a trazos = nivel de llenado. Cambia <b>de / a</b> en la tabla para limpiar solo una franja de altura.'
+      $('zonaAltTxt').innerHTML = isMat ? '<b>Vista en altura del material pegado.</b> Gris = nube de puntos dentro de la zona · magenta = puntos que se toman como material y no cuentan (entre la cara inferior y la superior) · azul a trazos = nivel de llenado. <b>Arrastra los puntos</b> para subir o bajar cada extremo del sólido: en el corte longitudinal, el lado de la compuerta o el del frente; en el transversal, el costado izquierdo o el derecho. Cada esquina por separado, en la tabla de abajo.' : isDel ? '<b>Vista en altura de la limpieza.</b> Gris = nube de puntos dentro de la zona · morado = puntos que se quitan (franja entre las dos alturas de la tabla) · azul a trazos = nivel de llenado. Cambia <b>de / a</b> en la tabla para limpiar solo una franja de altura.'
         : '<b>Vista en altura del volumen muerto.</b> Gris = nube de puntos dentro de la zona · marrón = fondo escaneado · azul a trazos = nivel de llenado · naranja = volumen que se resta. <b>Arrastra los puntos</b> para marcar dónde sube y baja; clic en la línea agrega un punto y doble clic lo quita (así se hace un trapecio: pie a 0, cara inclinada y techo plano). El <b>corte transversal</b> se edita igual, para darle costados inclinados.';
       $('btnZonaScan').classList.toggle('hidden', isDel);
       const { ctx: c, w, h } = setupCanvas(cv), g = u.grid, G = u.geom, b = box(z), prof = isDel ? [[b.d0, 0], [b.d1, 0]] : z.prof, V = u.view, col = COL[z.t];
@@ -289,6 +289,26 @@
       c.strokeStyle = '#1f6feb'; c.lineWidth = 1; c.setLineDash([6, 4]); c.beginPath(); c.moveTo(tx0, Y(fillH)); c.lineTo(w - 8, Y(fillH)); c.stroke(); c.setLineDash([]);
       c.fillStyle = '#1b2420'; c.fillText('Corte transversal (izq. ← → der.)', tx0, 13);
       c.font = '11px Segoe UI'; c.fillStyle = '#4a554f'; c.fillText(isDel ? `ancho ${fmt(b.w1 - b.w0)} m · ${isMat ? matRango(z) : rango(z)}` : `ancho ${fmt(b.w1 - b.w0)} m · alto máx. ${fmt(hMax)} m`, tx0, h - 9);
+      if (isMat) {
+        // manijas: en cada corte, las esquinas que caen en el mismo extremo se mueven juntas (cara inferior y cara superior)
+        const hs = [], grp = (ax, XF, view) => {
+          const idx = z.p.map((q, k) => k).sort((a, e) => z.p[a][ax] - z.p[e][ax]), gs = [];
+          for (const k of idx) { const g = gs[gs.length - 1]; if (g && z.p[k][ax] - z.p[g[g.length - 1]][ax] < 0.08) g.push(k); else gs.push([k]); }
+          for (const g of gs) for (const cc of [2, 3]) {
+            const av = j => g.reduce((t, k) => t + z.p[k][j], 0) / g.length;
+            hs.push({ x: XF(av(ax)), y: cy(av(cc)), c: cc, m: g, view, v: av(cc) });
+          }
+        };
+        grp(0, X, 'L'); grp(1, XT, 'T');
+        c.font = '700 11px Segoe UI'; c.textAlign = 'center';
+        for (const q of hs) {
+          const on = mdrag && mdrag.view === q.view && mdrag.c === q.c && mdrag.m.join() === q.m.join();
+          c.beginPath(); c.arc(q.x, q.y, clean ? 4 : 6.5, 0, 7); c.fillStyle = on ? col : '#fff'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = col; c.stroke();
+          c.fillStyle = '#1b2420'; c.fillText(fmt(q.v) + ' m', q.x, q.y + (q.c === 3 ? -11 : 19));
+        }
+        c.textAlign = 'left';
+        if (!clean) altM = { hs, z, H: py => (h - pb - py) / (h - pt - pb) * yMax, yMax };
+      }
       if (!clean && !isDel) alt = { X, Y, D: px => x0 + (px - pl) / (wL - pl - 10) * (x1 - x0), H: py => (h - pb - py) / (h - pt - pb) * yMax, x0, x1, yMax, wL, z, XT, WT: px => u0 + (px - tx0) / (w - tx0 - 8) * (u1 - u0), u0, u1, sl: sl.map(p => [X(p[0]), Y(p[1]), p[0], p[1]]) };
     }
     /** Imágenes del perfil de cada zona de volumen muerto aplicada (para el informe) */
@@ -491,6 +511,27 @@
       if (!alt || !ctx.canEdit()) return;
       const [mx, my] = apos(e), s = sideOf(mx), k = ahit(s, mx, my); if (k >= 0 && aprof(s).length > 2) { aprof(s).splice(k, 1); touch(); }
     });
+    // ---- material pegado con alturas: arrastrar las caras del sólido en los dos cortes
+    const mhit = (mx, my) => { let out = null, best = 13; for (const q of altM.hs) { const d = Math.hypot(q.x - mx, q.y - my); if (d < best) { best = d; out = q; } } return out; };
+    ca.addEventListener('pointerdown', e => {
+      if (!altM || !ctx.canEdit()) return;
+      const [mx, my] = apos(e), q = mhit(mx, my); if (!q) return;
+      mdrag = { view: q.view, c: q.c, m: q.m.slice(), y0: my, base: q.m.map(k => altM.z.p[k][q.c]) };
+      try { ca.setPointerCapture(e.pointerId); } catch (err) { /* puntero ya liberado */ } e.preventDefault(); draw();
+    });
+    ca.addEventListener('pointermove', e => {
+      if (!altM) return; const [mx, my] = apos(e);
+      if (!mdrag) { ca.style.cursor = ctx.canEdit() && mhit(mx, my) ? 'ns-resize' : ''; return; }
+      const dh = altM.H(my) - altM.H(mdrag.y0), p = altM.z.p;
+      mdrag.m.forEach((k, j) => {
+        let v = r2(Math.max(mdrag.c === 2 ? -0.2 : 0.05, Math.min(altM.yMax - 0.02, mdrag.base[j] + dh)));
+        if (mdrag.c === 2) v = Math.min(v, r2(p[k][3] - 0.05)); else v = Math.max(v, r2(p[k][2] + 0.05));
+        p[k][mdrag.c] = v;
+      });
+      dirty = true; draw(); renderTable();
+    });
+    const mend = () => { if (mdrag) { mdrag = null; draw(); } };
+    ca.addEventListener('pointerup', mend); ca.addEventListener('pointercancel', mend);
     $('btnZonaScan').addEventListener('click', () => {
       const z = zones[sel], u = ctx.unit(); if (!z || z.t !== 'dead' || !u) return;
       const p = scanProf(u, z); if (p) { z.prof = p; touch(); } else $('zonaInfo').textContent = 'En esa zona el fondo escaneado es casi plano: dibuja el perfil a mano.';

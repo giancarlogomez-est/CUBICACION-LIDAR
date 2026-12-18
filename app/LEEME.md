@@ -128,6 +128,8 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   esquina en planta lleva su altura inferior y su altura superior (4 esquinas = 8 puntos), editables una por
   una en la tabla de puntos. Solo los puntos escaneados dentro del sólido dejan de contar; lo que hay por
   debajo o por encima sigue contando. La vista en altura pinta en magenta lo que se toma como material.
+  En la vista en altura las caras se **arrastran**: en el corte longitudinal sube o baja el lado de la compuerta
+  o el del frente; en el transversal, el costado izquierdo o el derecho.
 - **Coordenadas**: al seleccionar una zona, debajo aparece la tabla de sus **puntos en planta** (distancia desde
   la compuerta y desde el costado izquierdo) para escribirlos con número; en el volumen muerto, también las
   tablas del perfil longitudinal y del transversal.
