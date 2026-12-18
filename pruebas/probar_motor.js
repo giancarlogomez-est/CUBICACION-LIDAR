@@ -113,6 +113,19 @@ if (scans.length >= 2) {
   // muerto trapezoidal: pie a 0, sube en 0,5 m hasta 0,8 m y sigue plano 0,5 m → área del perfil 0,6 m² × 1 m de ancho
   const tz = Cubicaje.analyze(cloud, { zones: [{ t: 'dead', p: [[2, -0.5], [3, -0.5], [3, 0.5], [2, 0.5]], prof: [[2, 0], [2.5, 0.8], [3, 0.8]] }] });
   check('volumen muerto con perfil trapezoidal resta ≈ 0,60 m³ (±0,04)', Math.abs(r.volume - tz.volume - 0.60) < 0.04 && Math.abs(tz.adjust[0].dv + 0.60) < 0.04, f3(r.volume - tz.volume));
+  // limpieza manual: un objeto flotante (placa de 0,6 × 0,6 m a 1 m de altura) le quita volumen; al borrarlo a mano vuelve
+  {
+    const f = r.frame, wc = G.wcc, ex = [];
+    for (let d = 2; d < 2.6; d += 0.008) for (let w = -0.3; w < 0.3; w += 0.008) ex.push(d + G.lMin, 1.0, w + wc);
+    const xyz = new Float32Array(cloud.xyz.length + ex.length), rgb = new Uint8Array(cloud.rgb.length + ex.length); xyz.set(cloud.xyz); rgb.set(cloud.rgb);
+    for (let k = 0; k < ex.length / 3; k++) for (let j = 0; j < 3; j++) xyz[cloud.xyz.length + 3 * k + j] = f.p0[j] + ex[3 * k + 2] * f.dirW[j] + ex[3 * k] * f.dirL[j] + ex[3 * k + 1] * f.nUp[j];
+    const c2 = { xyz, rgb, count: cloud.count + ex.length / 3 };
+    const sucio = Cubicaje.analyze(c2), dd = G.lMin - sucio.geom.lMin, dw = wc - sucio.geom.wcc;
+    const limpio = Cubicaje.analyze(c2, { zones: [{ t: 'del', h0: 0.6, h1: 1.4, p: sq(1.9 + dd, 2.7 + dd, -0.4 + dw, 0.4 + dw) }] });
+    check('limpieza manual: quitar un objeto flotante devuelve la capacidad (±0,02 m³)', Math.abs(limpio.volume - r.volume) < 0.02 && Math.abs(sucio.volume - r.volume) > 0.001 && limpio.removedManual < ex.length / 3 + 2000 && limpio.removedManual >= ex.length / 3
+      && limpio.adjust.length === 1 && limpio.adjust[0].kind === 'del' && Math.abs(limpio.adjust[0].dv - (limpio.volume - sucio.volume)) < 0.005,
+      `con el objeto ${f3(sucio.volume)} · limpio ${f3(limpio.volume)} · original ${f3(r.volume)} · ${limpio.removedManual} puntos quitados`);
+  }
   const sw = Cubicaje.analyze(cloud, { swapEnds: true });
   check('frente y compuerta a mano: se invierten los extremos y se informa el cambio', sw.opts.swapEnds === true && Math.abs(sw.length - r.length) < 0.05 && Math.abs(sw.frontTop - r.tailTop) < 0.05
     && sw.adjust.length === 1 && sw.adjust[0].kind === 'ends' && Math.abs(sw.adjust[0].dv - (sw.volume - r.volume)) < 0.005, `${f3(sw.volume)} vs ${f3(r.volume)} · frente ${f3(sw.frontTop)} / compuerta ${f3(sw.tailTop)}`);

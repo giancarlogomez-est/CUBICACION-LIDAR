@@ -121,6 +121,10 @@ más alto). Al pasar el cursor se lee la altura del fondo en ese punto.
   uno, doble clic lo quita): pie a 0, cara inclinada y techo plano dan el trapecio típico del cajón del gato.
   El perfil arranca siguiendo el fondo escaneado; **Seguir el perfil escaneado** lo vuelve a ajustar. Lo
   descontado se suma al volumen muerto del resultado y la vista en altura sale en el informe.
+- **＋ Quitar puntos** (limpieza a mano): marca en planta los puntos que sobran. La planta muestra también, en
+  gris, lo escaneado alrededor del volco (30 cm de margen), para poder marcar lo que queda fuera. En la tabla se
+  pone **de / a** qué altura se limpia (por defecto, toda) y la vista en altura pinta en morado lo que se quita.
+  Esos puntos no entran al cálculo ni quedan en el registro; el informe dice cuántos se quitaron y su efecto.
 - **Registro de ajustes**: el informe trae la tabla *Ajustes hechos a mano y su efecto en la capacidad*, con una
   fila por cada zona y por el tope dibujado a mano: cómo se definió, su área y cuántos m³ sumó o restó, más la
   capacidad sin ajustes y con ellos. La tabla de zonas en pantalla muestra el mismo cambio por zona.

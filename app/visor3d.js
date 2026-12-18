@@ -207,7 +207,8 @@
     const ZN = [], ZC = [], zs = (rec.opts && rec.opts.zones) || [];
     for (const z of zs) {
       const col = z.t === 'top' ? [0.05, 0.30, 0.80, 1] : z.t === 'dead' ? [0.92, 0.30, 0.08, 1] : [0.85, 0.10, 0.45, 1], plane = z.t === 'dead' ? Cubicaje.zonePlane(z) : null;
-      const hAt = (l, w) => { if (z.t === 'top') return z.h; if (plane) return plane(l - G.lMin, w - G.wcc) + 0.01; const v = g.bottom[cl(Math.floor((l - g.gl0) / g.cs), g.NL) * g.NW + cl(Math.floor((w - g.gw0) / g.cs), g.NW)]; return (isFinite(v) ? v : 0) + 0.015; };
+      if (z.t === 'del') { col[0] = 0.55; col[1] = 0.25; col[2] = 0.85; }
+      const hAt = (l, w) => { if (z.t === 'top') return z.h; if (z.t === 'del') return Math.max(0, z.h0) + 0.01; if (plane) return plane(l - G.lMin, w - G.wcc) + 0.01; const v = g.bottom[cl(Math.floor((l - g.gl0) / g.cs), g.NL) * g.NW + cl(Math.floor((w - g.gw0) / g.cs), g.NW)]; return (isFinite(v) ? v : 0) + 0.015; };
       z.p.forEach((q, k) => {
         const n = z.p[(k + 1) % z.p.length], steps = Math.max(1, Math.ceil(Math.hypot(n[0] - q[0], n[1] - q[1]) / 0.05));
         for (let s = 0; s < steps; s++) {

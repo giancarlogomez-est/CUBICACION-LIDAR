@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.15.0">
+<link rel="stylesheet" href="estilos.css?v=2.16.0">
 </head>
 <body>
 <header class="top">
@@ -286,12 +286,13 @@
           </div>
         </details>
         <details class="cuts" id="zonaBox" open>
-          <summary>Zonas en planta: material pegado, volumen muerto a mano y límites de altura</summary>
+          <summary>Zonas en planta: material pegado, volumen muerto a mano, limpieza de puntos y límites de altura</summary>
           <div class="topebar">
             <span class="topemode" id="zonaMode"></span>
             <button class="small" id="btnZonaMat" title="Marca en planta una zona con material pegado: sus puntos no cuentan y no resta volumen">＋ Material pegado</button>
             <button class="small" id="btnZonaTop" title="Marca en planta una zona donde el llenado no puede pasar de cierta altura">＋ Límite de altura</button>
             <button class="small" id="btnZonaDead" title="Marca en planta un sólido que resta volumen (cajón del pistón no detectado, curvas, refuerzos). Cada esquina lleva su altura">＋ Volumen muerto</button>
+            <button class="small" id="btnZonaDel" title="Limpieza a mano: marca en planta los puntos que sobran (dentro o alrededor del volco) y, si hace falta, entre qué alturas; se quitan del cálculo">＋ Quitar puntos</button>
             <button class="small" id="btnZonaClear" title="Quita todas las zonas">Quitar todas</button>
           </div>
           <figure>
@@ -299,7 +300,7 @@
             <canvas id="cvZona" height="300"></canvas>
           </figure>
           <figure id="zonaAltFig" class="hidden">
-            <figcaption><b>Vista en altura del volumen muerto.</b> Gris = nube de puntos dentro de la zona · marrón = fondo escaneado · azul a trazos = nivel de llenado · naranja = volumen que se resta. <b>Arrastra los puntos</b> para marcar dónde sube y baja; clic en la línea agrega un punto y doble clic lo quita (así se hace un trapecio: pie a 0, cara inclinada y techo plano). <button class="small" id="btnZonaScan" title="Ajusta el perfil al fondo escaneado dentro de la zona">Seguir el perfil escaneado</button></figcaption>
+            <figcaption><span id="zonaAltTxt"></span> <button class="small" id="btnZonaScan" title="Ajusta el perfil al fondo escaneado dentro de la zona">Seguir el perfil escaneado</button></figcaption>
             <canvas id="cvZonaAlt" height="250"></canvas>
           </figure>
           <div class="topefoot">
@@ -505,15 +506,15 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.15.0"></script>
-<script src="estado.js?v=2.15.0"></script>
-<script src="registro.js?v=2.15.0"></script>
-<script src="visor3d.js?v=2.15.0"></script>
-<script src="graficos.js?v=2.15.0"></script>
-<script src="tope.js?v=2.15.0"></script>
-<script src="zonas.js?v=2.15.0"></script>
-<script src="nube.js?v=2.15.0"></script>
-<script src="app.js?v=2.15.0"></script>
-<script src="pwa.js?v=2.15.0"></script>
+<script src="cubicaje.js?v=2.16.0"></script>
+<script src="estado.js?v=2.16.0"></script>
+<script src="registro.js?v=2.16.0"></script>
+<script src="visor3d.js?v=2.16.0"></script>
+<script src="graficos.js?v=2.16.0"></script>
+<script src="tope.js?v=2.16.0"></script>
+<script src="zonas.js?v=2.16.0"></script>
+<script src="nube.js?v=2.16.0"></script>
+<script src="app.js?v=2.16.0"></script>
+<script src="pwa.js?v=2.16.0"></script>
 </body>
 </html>

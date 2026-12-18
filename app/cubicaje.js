@@ -218,6 +218,7 @@
                              // w = distancia al eje del volco (geom.wcc, + = derecha), en m.
                              //   t = 'mat': material pegado → sus puntos no cuentan; el fondo se reconstruye con el piso de alrededor
                              //   t = 'top': en la zona el llenado no pasa de h metros sobre el piso
+                             //   t = 'del': limpieza a mano → los puntos de la zona entre las alturas h0 y h1 se quitan del cálculo
                              //   t = 'dead': volumen muerto u obstáculo marcado a mano; cada punto lleva su altura [d, w, h] y el
                              //               sólido va del piso al plano que pasa por esos puntos (sirve para cuñas y rampas)
   };
@@ -327,6 +328,21 @@
     const wcc = (wMin + wMax) / 2;
     const dirW = add(e1.map(c => c * cW), e2.map(c => c * sW)).map(c => flipped ? -c : c);
     const dirL = add(e1.map(c => -c * sW), e2.map(c => c * cW)).map(c => flipped ? -c : c);
+
+    // --- 4b. Limpieza manual: los puntos dentro de las zonas 'del' (planta + rango de altura) se sacan del cálculo.
+    //         Se mandan lejos a lo largo, así ninguna etapa siguiente los toma (ni la vista guardada en el registro).
+    const delZones = cleanZones(opts.zones).filter(z => z.t === 'del').map(z => {
+      const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]);
+      return { z, d0: Math.min(...ds), d1: Math.max(...ds), w0: Math.min(...ws), w1: Math.max(...ws) };
+    });
+    let removedManual = 0;
+    if (delZones.length) for (let i = 0; i < count; i++) {
+      const d = L[i] - lMin, w = W[i] - wcc, h = H[i];
+      for (const b of delZones) {
+        if (d < b.d0 || d > b.d1 || w < b.w0 || w > b.w1 || h < b.z.h0 || h > b.z.h1 || !inPoly(b.z.p, d, w)) continue;
+        L[i] = 1e6; removedManual++; break;
+      }
+    }
 
     // --- 5. Borde superior de las paredes laterales (muestras por tramos de 10 cm)
     const rimL = [], rimW = [], rimH = [], rimSide = [];
@@ -465,6 +481,7 @@
     const zones = cleanZones(opts.zones); opts.zones = zones.length ? zones : null;
     const zone = new Uint8Array(NC), zTop = new Float32Array(NC).fill(Infinity), zDead = new Float32Array(NC); let anyMat = false;
     for (const z of zones) {
+      if (z.t === 'del') continue;      // limpieza de puntos: ya se aplicó en 4b
       const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), plane = z.t === 'dead' ? zonePlane(z) : null;
       const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
       const iw0 = Math.max(0, Math.floor((Math.min(...ws) + wcc - gw0) / cs)), iw1 = Math.min(NW - 1, Math.ceil((Math.max(...ws) + wcc - gw0) / cs));
@@ -710,6 +727,7 @@
     //         con el resto del cálculo como quedó; si dos zonas se montan, la parte común cuenta en ambas.
     const adjust = [], ovh = c => top[c] < fillTop[c] - 1e-6;
     zones.forEach((z, k) => {
+      if (z.t === 'del') return;
       const ds = z.p.map(q => q[0]), ws = z.p.map(q => q[1]), plane = z.t === 'dead' ? zonePlane(z) : null;
       const il0 = Math.max(0, Math.floor((Math.min(...ds) + lMin - gl0) / cs)), il1 = Math.min(NL - 1, Math.ceil((Math.max(...ds) + lMin - gl0) / cs));
       const iw0 = Math.max(0, Math.floor((Math.min(...ws) + wcc - gw0) / cs)), iw1 = Math.min(NW - 1, Math.ceil((Math.max(...ws) + wcc - gw0) / cs));
@@ -724,15 +742,21 @@
       }
       adjust.push({ kind: z.t, zone: k, dv: dv * A2, area: ar });
     });
-    if (mode === 'custom') {
+    const NOADJ = { _noAdjust: true };      // los cálculos de comparación no vuelven a compararse
+    if (delZones.length && !opts._noAdjust) {
+      // Limpieza manual de puntos: se compara con el mismo cálculo sin quitar esos puntos (todas las zonas de limpieza juntas)
+      const base = analyze(cloud, Object.assign({}, opts, NOADJ, { zones: zones.filter(z => z.t !== 'del') }));
+      adjust.push({ kind: 'del', dv: vol - base.volume, n: removedManual, zones: delZones.length });
+    }
+    if (mode === 'custom' && !opts._noAdjust) {
       // Tope dibujado a mano: se compara con la capacidad que da el borde automático de las paredes, sin zonas
       // (un segundo cálculo completo: el tope también cambia el contorno y los salientes que se detectan)
-      const base = analyze(cloud, Object.assign({}, opts, { planeMode: 'rim', topNodes: null, zones: null }));
+      const base = analyze(cloud, Object.assign({}, opts, NOADJ, { planeMode: 'rim', topNodes: null, zones: null }));
       adjust.unshift({ kind: 'tope', dv: vol - base.volume - adjust.reduce((t, a) => t + a.dv, 0) });
     }
-    if (opts.swapEnds) {
+    if (opts.swapEnds && !opts._noAdjust) {
       // Frente y compuerta elegidos a mano: se compara con la orientación automática (otro cálculo completo)
-      const base = analyze(cloud, Object.assign({}, opts, { planeMode: mode === 'custom' ? 'rim' : mode, topNodes: null, zones: null, swapEnds: false }));
+      const base = analyze(cloud, Object.assign({}, opts, NOADJ, { planeMode: mode === 'custom' ? 'rim' : mode, topNodes: null, zones: null, swapEnds: false }));
       adjust.unshift({ kind: 'ends', dv: vol - base.volume - adjust.reduce((t, a) => t + a.dv, 0) });
     }
 
@@ -758,6 +782,7 @@
       rimHeightFront: rimAt(lFront, (wLeft(lFront) + wRight(lFront)) / 2),
       pitchDeg: pitch, rollDeg: roll,
       holePct: 100 * holeN / Math.max(1, maskN),
+      removedManual,                                          // puntos quitados con la limpieza manual
       adjust,                                                 // ajustes hechos a mano y su efecto en la capacidad
       deadManual,                                             // volumen muerto agregado con zonas marcadas a mano
       excludedVolume: exclVol, excludedArea: exclArea,      // material pegado que se dejó de contar
@@ -780,7 +805,7 @@
   /** Zonas válidas: polígono de 3 puntos o más; las de tope necesitan su altura */
   function cleanZones(list) {
     return (Array.isArray(list) ? list : []).map(z => {
-      const t = z && (z.t === 'top' || z.t === 'dead') ? z.t : 'mat', top = t === 'top', dead = t === 'dead';
+      const t = z && (z.t === 'top' || z.t === 'dead' || z.t === 'del') ? z.t : 'mat', top = t === 'top', dead = t === 'dead';
       const p = (z && Array.isArray(z.p) ? z.p : []).map(q => dead ? [+q[0], +q[1], Math.max(0, isFinite(+q[2]) ? +q[2] : isFinite(+z.h) ? +z.h : 0)] : [+q[0], +q[1]])
         .filter(q => q.every(isFinite));
       // perfil en altura del sólido a lo largo del volco: [[d, h], …] (como el tope: recto entre puntos, constante fuera)
@@ -788,8 +813,9 @@
       if (prof && prof.length < 2) prof = null;
       const out = { t, h: top ? +z.h : dead ? Math.max(0, ...(prof || p).map(q => q[prof ? 1 : 2])) : null, p };
       if (prof) out.prof = prof;
+      if (t === 'del') { out.h0 = isFinite(+z.h0) ? +z.h0 : -1; out.h1 = isFinite(+z.h1) ? +z.h1 : 99; }      // rango de altura que se limpia
       return out;
-    }).filter(z => z.p.length >= 3 && (z.t === 'mat' || (isFinite(z.h) && z.h > 0.05 && z.h < 5)));
+    }).filter(z => z.p.length >= 3 && (z.t === 'mat' || (z.t === 'del' ? z.h1 > z.h0 : isFinite(z.h) && z.h > 0.05 && z.h < 5)));
   }
   /** Altura del sólido de una zona 'dead' en (d, w): plano de mínimos cuadrados por sus puntos, sin salirse de sus alturas */
   function zonePlane(z) {
