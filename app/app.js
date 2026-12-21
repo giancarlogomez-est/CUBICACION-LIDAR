@@ -387,7 +387,11 @@
   const FIELDS = { placa: 'fPlaca', placaRemolque: 'fPlacaRem', fecha: 'fFecha', empresa: 'fEmpresa', conductor: 'fConductor', cc: 'fCC', inspector: 'fInspector',
     largo: 'fLargo', ancho: 'fAncho', alto: 'fAlto', volManual: 'fVolManual', largo2: 'fLargo2', ancho2: 'fAncho2', alto2: 'fAlto2', volManual2: 'fVolManual2',
     mBM: 'fMBM', mBm: 'fMBm', mAlto: 'fMAlto', mAncho: 'fMAncho', mBM2: 'fMBM2', mBm2: 'fMBm2', mAlto2: 'fMAlto2', mAncho2: 'fMAncho2',
-    material: 'fMaterial', densidad: 'fDensidad', cargaMax: 'fCargaMax', tarjeta: 'fTarjeta', obs: 'fObs' };
+    material: 'fMaterial', densidad: 'fDensidad', cargaMax: 'fCargaMax', tarjeta: 'fTarjeta', realce: 'fRealce', realceTipo: 'fRealceTipo', obs: 'fObs' };
+  /** Realce del volco: "Con realce: tipo", "Sin realce" o '' si no se indicó */
+  const realceTxt = f => f.realce === 'Sí' ? 'Con realce' + (f.realceTipo ? ': ' + f.realceTipo.toLowerCase() : '') : f.realce === 'No' ? 'Sin realce' : '';
+  const showRealce = () => { const si = $('fRealce').value === 'Sí'; $('lblRealceTipo').hidden = !si; if (si && !$('fRealceTipo').value) $('fRealceTipo').selectedIndex = 0; };
+  ['fRealce', 'fRealceTipo'].forEach(id => $(id).addEventListener('change', () => { showRealce(); formChanged(); }));
   const M2 = ['largo2', 'ancho2', 'alto2', 'volManual2', 'mBM2', 'mBm2', 'mAlto2', 'mAncho2'];
   const NUMS = ['largo', 'ancho', 'alto', 'volManual', 'mBM', 'mBm', 'mAlto', 'mAncho', ...M2, 'densidad', 'cargaMax'];
   /** Medición manual de un volco: caja L × A × H, volumen muerto (trapecio) y volumen útil */
@@ -412,6 +416,7 @@
     const f = {}; for (const [k, id] of Object.entries(FIELDS)) f[k] = $(id).value.trim();
     f.placa = f.placa.toUpperCase(); f.placaRemolque = f.placaRemolque.toUpperCase(); f.clase = S.clase;
     NUMS.forEach(k => { const v = parseFloat(f[k]); f[k] = f[k] === '' || !isFinite(v) ? null : v; });
+    if (f.realce !== 'Sí') f.realceTipo = '';
     if (!isTM()) { delete f.placaRemolque; M2.forEach(k => delete f[k]); }
     f.volMuerto = manualParts(f, 0).muerto; if (isTM()) f.volMuerto2 = manualParts(f, 1).muerto;
     return f;
@@ -420,7 +425,7 @@
     const sel = $('fMaterial');
     if (f.material && ![...sel.options].some(o => o.value === f.material)) sel.add(new Option(f.material, f.material));
     for (const [k, id] of Object.entries(FIELDS)) $(id).value = f[k] ?? '';
-    showMuerto();
+    showMuerto(); showRealce();
   }
   function showMuerto() {
     const f = {}; NUMS.forEach(k => { const v = parseFloat(($(FIELDS[k]) || {}).value); f[k] = isFinite(v) ? v : null; });
@@ -675,7 +680,7 @@
     const f = h.form, insp = $('fInspector').value.trim();
     clearSession(); setClase(claseKey(f, tipoOf(h)));
     writeForm({ placa: f.placa, placaRemolque: f.placaRemolque, empresa: f.empresa, conductor: f.conductor, cc: f.cc, inspector: insp || f.inspector,
-      tarjeta: f.tarjeta, fecha: today() });
+      tarjeta: f.tarjeta, realce: f.realce, realceTipo: f.realceTipo, fecha: today() });
     touched = [false, false]; S.recub = { id: h.id, placa: f.placa };
     showPage('pNueva'); await updatePlacaInfo();
     setStatus(`Recubicaje de ${f.placa}: carga el nuevo escaneo LiDAR. Cubicación anterior del ${fmtDate(f.fecha || h.createdAt)}: ${fmt(h.finalVolume ?? h.volume)} m³ (capacidad a ras ${fmt(h.volume)} m³). Revisa conductor y medidas manuales antes de guardar.`);
@@ -1181,7 +1186,7 @@
       'volco1_a_ras_m3', 'volco1_final_m3', 'volco2_a_ras_m3', 'volco2_final_m3',
       'largo_manual_m', 'ancho_manual_m', 'alto_manual_m', 'volumen_util_manual_m3', 'volumen_muerto_m3', 'largo2_manual_m', 'ancho2_manual_m', 'alto2_manual_m', 'volumen2_util_manual_m3', 'volumen2_muerto_m3', 'dif_%', 'var_vs_anterior_%',
       'largo_lidar_m', 'ancho_lidar_m', 'prof_media_m', 'tope_llenado', 'material', 'densidad_t_m3', 'peso_estimado_t', 'carga_maxima_t',
-      'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones', 'recubicaje_n', 'material_pegado_excluido_m3', 'consecutivo', 'capacidad_carga_tarjeta'];
+      'estado', 'golpes', 'area_deformada_%', 'escaneo', 'fecha_escaneo', 'ubicacion', 'lat', 'lon', 'observaciones', 'recubicaje_n', 'material_pegado_excluido_m3', 'consecutivo', 'capacidad_carga_tarjeta', 'realce', 'tipo_realce'];
     const n3 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(3).replace('.', ',');
     const n1 = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(1).replace('.', ',');
     const E = enrich(h);
@@ -1192,7 +1197,7 @@
         n3(us[0].volume), n3(us[0].finalVolume), n3(us[1] && us[1].volume), n3(us[1] && us[1].finalVolume),
         n3(f.largo), n3(f.ancho), n3(f.alto), n3(f.volManual), n3(f.volMuerto), n3(f.largo2), n3(f.ancho2), n3(f.alto2), n3(f.volManual2), n3(f.volMuerto2), n1(x.diff), n1(x.prevDiff),
         n3(e.length), n3(e.width), n3(e.depth), topeCsv(e), f.material, n3(f.densidad), f.densidad ? n3(fin * f.densidad) : '', n3(f.cargaMax),
-        e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs, x.n - 1, e.excluded ? n3(e.excluded) : '', e.consec || '', f.tarjeta || ''];
+        e.rating, e.dents, n3(e.condPct), us.map(u => u.scan).filter((v, i, a) => a.indexOf(v) === i).join(' + '), e.scan.date, e.scan.location, e.scan.lat ?? '', e.scan.lon ?? '', f.obs, x.n - 1, e.excluded ? n3(e.excluded) : '', e.consec || '', f.tarjeta || '', f.realce || '', f.realceTipo || ''];
     });
     return [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   }
@@ -1342,12 +1347,13 @@
     const afTbl = rows => `<table class="rp-aforo"><tr><th>Borde → material</th><th>Altura</th><th>Volumen</th><th>%</th></tr>${rows.map(r => `<tr><td>${fmt(r.toRim * 100, 0)} cm</td><td>${fmt(r.height)} m</td><td><b>${fmt(r.volume)} m³</b></td><td>${fmt(r.pct, 0)} %</td></tr>`).join('')}</table>`;
     unitReport.imgFill = imgFill;
     if (!tm && !TEC) {      // Reporte final de un volco: hoja 2 (geometría y volumen muerto) y hoja 3 (caja, estado y aforo)
+      const mas = (S.rec.photos || []).slice(1, 5);      // fotos del volco y del realce (la primera es la del vehículo, hoja 1)
       const cvD = $('cvDead'), perfil = (() => { const k = document.createElement('canvas'); k.width = Math.round(cvD.width * 0.40); k.height = cvD.height; k.getContext('2d').drawImage(cvD, 0, 0); return k.toDataURL('image/png'); })();
       return `
       <div class="rp-grid rp-break">
         <div class="rp-box rp-full"><h3>Planta: profundidad de llenado (amarillo = poco profundo · rojo = profundo · rayado = volumen muerto)</h3><img class="rp-img rp-w" src="${png('cvPlan')}"></div>
-        <div class="rp-box"><h3>Corte longitudinal (centro): compuerta → frente</h3><img class="rp-img rp-w" src="${png('cvLong')}"></div>
-        <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w" src="${png('cvCross')}"></div>
+        <div class="rp-box"><h3>Corte longitudinal (centro): compuerta → frente</h3><img class="rp-img rp-w rp-corte" src="${png('cvLong')}"></div>
+        <div class="rp-box"><h3>Corte transversal (mitad del largo)</h3><img class="rp-img rp-w rp-corte" src="${png('cvCross')}"></div>
         ${hayZonas ? `<div class="rp-box rp-full"><h3>Planta del volco (color = altura del fondo escaneado)</h3><img class="rp-img rp-w" src="${imgZona}">
           ${imgPerf.map(q => `<h3 style="margin-top:8px">Zona ${q.i + 1}: ${q.title}</h3><img class="rp-img rp-w" src="${q.src}">`).join('')}</div>` : ''}
         ${custom ? `<div class="rp-box rp-full"><h3>Tope máximo de llenado (vista lateral: compuerta → frente)</h3><img class="rp-img rp-w" src="${imgTope}"></div>` : ''}
@@ -1356,7 +1362,7 @@
             ${tr('Alto / ancho', `${fmt(D.hTop)} / ${fmt(D.w1 - D.w0)} m`)}
             ${F.pct < 99.95 ? tr('Volumen muerto total', fmt(-(b.dead || 0)) + ' m³') : ''}
             ${tr(`<b>Descontado${F.pct < 99.95 ? ` al ${fmt(F.pct, 0)} % de llenado` : ''}</b>`, '<b>− ' + fmt(F.dead || 0) + ' m³</b>')}</table></div>
-          <div class="rp-box"><h3>Perfil lateral del cajón</h3><img class="rp-img" src="${perfil}" style="max-height:230px;object-fit:contain"></div>`
+          <div class="rp-box"><h3>Perfil lateral del cajón</h3><img class="rp-img" src="${perfil}" style="max-height:170px;object-fit:contain"></div>`
         : '<div class="rp-box rp-full"><h3>Volumen muerto</h3>No se detectó cajón del gato hidráulico en este escaneo (sin volumen muerto).</div>'}
       </div>
       <div class="rp-grid rp-break">
@@ -1369,9 +1375,11 @@
           ${tr('Área deformada (> 1,5 cm)', fmt(c.pctOver, 1) + ' %')}${tr('Deformación máxima', fmt(c.maxAbs * 100, 1) + ' cm')}
           ${tr('Golpes (> 2 cm)', c.totalDents)}</table>
           <img class="rp-img" src="${png('cvCond')}" style="margin-top:6px;background:#fff"></div>
-        ${c.totalDents > 0 && imgGolpes ? `<div class="rp-box rp-full"><h3>Modelo 3D de golpes y deformaciones (amarillo = leve · rojo = mayor)</h3><img class="rp-img" src="${imgGolpes}" style="max-height:300px;object-fit:contain"></div>` : ''}
+        ${c.totalDents > 0 && imgGolpes ? `<div class="rp-box rp-full"><h3>Modelo 3D de golpes y deformaciones (amarillo = leve · rojo = mayor)</h3><img class="rp-img" src="${imgGolpes}" style="max-height:${mas.length ? 230 : 300}px;object-fit:contain"></div>` : ''}
         <div class="rp-box rp-full"><h3>Tabla de aforo: borde → material (centro del volco)</h3>
           <div class="rp-two">${afTbl(af.slice(0, half))}${afTbl(af.slice(half))}</div></div>
+        ${mas.length ? `<div class="rp-box rp-full"><h3>Fotos del volco${f.realce === 'Sí' ? ' y del realce' : ''}</h3><div class="rp-fotos rp-fotos3" style="grid-template-columns:repeat(${Math.max(2, mas.length)},1fr)">${mas.map(p => `<img src="${p}">`).join('')}</div></div>` : ''}
+        ${f.obs ? `<div class="rp-box rp-full"><h3>Observaciones</h3>${esc(f.obs)}</div>` : ''}
       </div>`;
     }
     return `
@@ -1479,6 +1487,7 @@
         <div class="rp-date">Consecutivo <b class="rp-consec">${esc(consec)}</b><br>Fecha: ${fmtDate(f.fecha)}${escaneo ? '<br>Escaneo: ' + escaneo : ''}${v.state !== 'none' ? '<br>Vigente hasta: ' + v.exp.toLocaleDateString('es-CO') : ''}</div></div>
       <div class="rp-grid">
         <div class="rp-box rp-final"><h3>Volumen certificado</h3><div class="rp-vol rp-vol1">${fmt(F.volume)} m³</div>
+          ${realceTxt(f) ? `<div class="rp-realce">${esc(realceTxt(f))}</div>` : ''}
           <div class="rp-sub">Llenado al ${lleno ? '100' : fpct(F.pct)} % de la capacidad a ras${lleno ? '' : ` (${fmt(s.volume)} m³)`}${F.dead > 0 ? ', descontado el cajón del gato' : ''}.</div>
           <table>${tr('Volumen bruto', fmt(F.gross ?? F.volume) + ' m³')}${tr('Volumen muerto (cajón del gato)', '− ' + fmt(F.dead || 0) + ' m³')}
           ${lleno ? '' : tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde')}
@@ -1493,12 +1502,11 @@
           ${tr('Empresa', esc(f.empresa))}${tr('Conductor', esc(f.conductor))}${tr('C.C.', esc(f.cc))}${tr('Ubicación', esc(rec.scan.location))}
           ${tr('Capacidad de carga (tarjeta)', f.tarjeta ? esc(f.tarjeta) : '<span style="color:#777">no registrada</span>')}
           ${tr('Estado del volco', `${esc(c0.rating)} · ${c0.totalDents} ${c0.totalDents === 1 ? 'golpe' : 'golpes'}`)}</table></div>
-        <div class="rp-box${fotos.length ? '' : ' rp-full'}"><h3>Modelo 3D con llenado asignado</h3>${unitReport.imgFill ? `<img class="rp-img" src="${unitReport.imgFill}"${fotos.length ? '' : ' style="max-height:330px;object-fit:contain"'}>` : '—'}</div>
-        ${fotos.length ? `<div class="rp-box rp-foto1"><h3>Foto del vehículo</h3><img src="${fotos[0]}"></div>` : ''}
+        <div class="rp-box${fotos.length ? '' : ' rp-full'}"><h3>Modelo 3D con llenado asignado</h3>${unitReport.imgFill ? `<img class="rp-img" src="${unitReport.imgFill}" style="max-height:${fotos.length ? 225 : 280}px;object-fit:contain">` : '—'}</div>
+        ${fotos.length ? `<div class="rp-box rp-foto1 rp-foto1b"><h3>Foto del vehículo</h3><img src="${fotos[0]}"></div>` : ''}
       </div>
       ${sign}
-      ${parts.join('')}
-      ${extras}` : '';
+      ${parts.join('')}` : '';
     $('report').innerHTML = (cfg.rpFormato ? formatoOficial(f, firmas, logo, tm) : '') + pie + (nuevo ? hoja1 : `
       <div class="rp-head"><img src="${logo}" onerror="this.remove()"><div><h1>${S.rpTec ? 'Informe técnico de cubicación' : 'Reporte de cubicación'} · ${esc(claseName(f, S.tipo))} · LiDAR</h1>
         <div>${esc([cfg.org, cfg.proyecto].filter(Boolean).join(' · '))}</div></div><div class="rp-date">Consecutivo <b class="rp-consec">${esc(consec)}</b><br>Fecha: ${fmtDate(f.fecha)}${v.state !== 'none' ? '<br>Vigente hasta: ' + v.exp.toLocaleDateString('es-CO') : ''}<br>Escaneo: ${esc(us.map(u => u.scan.name).filter((x, i, a) => a.indexOf(x) === i).join(' + '))}<br>${rec.scan.date ? new Date(rec.scan.date).toLocaleString('es-CO') : ''}</div></div>
@@ -1508,7 +1516,7 @@
           ${tr(tm ? 'Placa del cabezote' : 'Placa', '<b>' + esc(f.placa) + '</b>')}${tm ? tr('Placa del tráiler', '<b>' + esc(f.placaRemolque) + '</b>') : ''}
           ${tr('Empresa', esc(f.empresa))}${tr('Conductor', esc(f.conductor))}${tr('C.C.', esc(f.cc))}
           ${tr('Cubicado por', esc(f.inspector))}${tr('Ubicación', esc(rec.scan.location))}
-          ${tr('Capacidad de carga (tarjeta)', f.tarjeta ? esc(f.tarjeta) : '<span style="color:#777">no registrada</span>')}</table></div>
+          ${tr('Capacidad de carga (tarjeta)', f.tarjeta ? esc(f.tarjeta) : '<span style="color:#777">no registrada</span>')}${realceTxt(f) ? tr('Realce', esc(realceTxt(f))) : ''}</table></div>
           ${fotos.length ? `<div class="rp-box rp-foto1"><h3>Foto del vehículo</h3><img src="${fotos[0]}"></div>` : ''}</div>
         <div class="rp-box rp-final"><h3>Cubicación final</h3><div class="rp-vol">${fmt(T.volume)} m³</div>
           <div class="rp-sub">${fpct(T.pct)} % de llenado asignado sobre la capacidad a ras${tm ? ' · suma de los dos volcos' : ''}</div>

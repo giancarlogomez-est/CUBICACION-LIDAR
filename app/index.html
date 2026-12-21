@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cubicación">
-<link rel="stylesheet" href="estilos.css?v=2.25.0">
+<link rel="stylesheet" href="estilos.css?v=2.26.0">
 </head>
 <body>
 <header class="top">
@@ -172,9 +172,12 @@
         Puedes escribir otro volumen útil si la medición se hizo distinto.</p>
       <div class="form">
         <label>Capacidad de carga (tarjeta) · opcional<input id="fTarjeta" type="text" placeholder="como aparece en la licencia de tránsito, ej. 17000 kg" title="Dato informativo de la licencia de tránsito: sale en el informe y no entra en ningún cálculo"></label>
+        <label>¿Tiene realce?<select id="fRealce"><option value="">— sin indicar —</option><option>Sí</option><option>No</option></select></label>
+        <label id="lblRealceTipo" hidden>Tipo de realce<select id="fRealceTipo"><option>Tablas de madera</option><option>Lámina soldada</option><option>Otro</option></select></label>
       </div>
       <div hidden><select id="fMaterial"></select><input id="fDensidad" type="number"><input id="fCargaMax" type="number"></div>
-      <h3 class="subh">Fotos del vehículo</h3>
+      <h3 class="subh">Fotos: vehículo, volco por dentro y realce</h3>
+      <p class="note" style="margin-top:0">La <b>primera</b> foto es la del vehículo y sale en la hoja 1. Las <b>siguientes</b> (hasta 4: volco por dentro, realce de lado…) salen en la hoja 3 del Reporte final.</p>
       <div class="photoRow">
         <label class="btn primary">📷 Tomar foto<input id="fCam" type="file" accept="image/*" capture="environment" hidden></label>
         <label class="btn">Desde la galería…<input id="fFoto" type="file" accept="image/*" multiple hidden></label>
@@ -505,15 +508,15 @@
 </div>
 
 <script src="config.local.js" onerror="void 0"></script>
-<script src="cubicaje.js?v=2.25.0"></script>
-<script src="estado.js?v=2.25.0"></script>
-<script src="registro.js?v=2.25.0"></script>
-<script src="visor3d.js?v=2.25.0"></script>
-<script src="graficos.js?v=2.25.0"></script>
-<script src="tope.js?v=2.25.0"></script>
-<script src="zonas.js?v=2.25.0"></script>
-<script src="nube.js?v=2.25.0"></script>
-<script src="app.js?v=2.25.0"></script>
-<script src="pwa.js?v=2.25.0"></script>
+<script src="cubicaje.js?v=2.26.0"></script>
+<script src="estado.js?v=2.26.0"></script>
+<script src="registro.js?v=2.26.0"></script>
+<script src="visor3d.js?v=2.26.0"></script>
+<script src="graficos.js?v=2.26.0"></script>
+<script src="tope.js?v=2.26.0"></script>
+<script src="zonas.js?v=2.26.0"></script>
+<script src="nube.js?v=2.26.0"></script>
+<script src="app.js?v=2.26.0"></script>
+<script src="pwa.js?v=2.26.0"></script>
 </body>
 </html>

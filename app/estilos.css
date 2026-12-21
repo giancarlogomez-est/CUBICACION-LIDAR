@@ -225,6 +225,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .rp-vol { font-size: 30px; font-weight: 800; }
   .rp-vol1 { font-size: 42px; line-height: 1.1; }
   .rp-consec { font-size: 13px; color: #000; }
+  .rp-realce { font-size: 14px; font-weight: 700; margin: 1px 0 3px; }
+  .rp-corte { max-height: 225px; object-fit: contain; }
+  .rp-foto1.rp-foto1b img { max-height: 225px; }
+  .rp-fotos3 img { height: 150px; max-height: 150px; object-fit: cover; }
   .rp-final { border: 2px solid var(--ocre); }
   .rp-sub { font-size: 11px; color: #7a5520; margin-bottom: 4px; }
   .rp-img { background: #fff; }

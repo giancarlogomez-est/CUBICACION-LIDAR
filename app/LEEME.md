@@ -231,3 +231,7 @@ además el ancho y el alto promedio con su mínimo y máximo.
 - **Precisión**: solo en pantalla (detalle del resultado e indicadores del historial), nunca en el impreso. Es el
   promedio de las diferencias LiDAR vs. medición manual de las cubicaciones que tienen medida manual. El impreso
   del reporte final tampoco lleva la línea "Diferencia capacidad LiDAR vs. manual".
+- **Realce** (v2.26): "¿Tiene realce?" Sí / No y, si lo tiene, el tipo (tablas de madera, lámina soldada, otro).
+  Sale junto al volumen certificado.
+- **Fotos del volco y del realce** (v2.26): la primera foto es la del vehículo (hoja 1); las cuatro siguientes
+  salen en la hoja 3 del Reporte final. Las demás solo van en el informe técnico.
