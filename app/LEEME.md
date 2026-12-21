@@ -210,3 +210,10 @@ El logo por defecto es `logo.png` en esta carpeta.
 ## Para instalar en otro computador
 Copiar la carpeta `app` completa (o dejarla en OneDrive/carpeta compartida) y abrir `index.html`.
 No necesita instalación, internet ni permisos de administrador.
+
+## Cotas medidas en el escaneo
+
+La planta y los dos cortes (en pantalla y en los dos PDF) llevan cotas sacadas de la nube de puntos, no de
+medidas nominales: **largo** interior, **ancho** entre paredes en tres secciones (cerca de la compuerta, mitad
+y cerca del frente) y **alto** del piso al tope de llenado en esas mismas secciones. La tabla del informe trae
+además el ancho y el alto promedio con su mínimo y máximo.

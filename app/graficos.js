@@ -26,10 +26,26 @@
     c.fillStyle = 'rgba(40,50,60,.35)'; c.fillRect(0, 0, 8, 8); c.strokeStyle = color; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, 8); c.lineTo(8, 0); c.stroke();
     return ctx.createPattern(p, 'repeat');
   }
+  /** Medidas interiores que salen del escaneo: largo, ancho (entre las dos paredes) y alto (del piso al tope de llenado).
+      sec = tres secciones (cerca de la compuerta, mitad, cerca del frente) donde se dibujan las cotas. */
+  function dims(rec) {
+    const g = rec.grid, G = rec.geom, len = G.lFront - G.lTail, rows = [];
+    for (let il = 0; il < g.NL; il++) {
+      const l = g.gl0 + (il + 0.5) * g.cs; if (l < G.lTail || l > G.lFront) continue;
+      const v = []; for (let iw = 0; iw < g.NW; iw++) { const c = il * g.NW + iw; if (g.mask[c] && !g.dead[c] && !g.filled[c] && g.depth[c] > 0.05) v.push(g.depth[c]); }
+      v.sort((a, b) => a - b);
+      rows.push({ l, w: rec.wRight(l) - rec.wLeft(l), h: v.length >= 5 ? v[v.length >> 1] : NaN });
+    }
+    const st = a => { a = a.filter(isFinite); return a.length ? { avg: a.reduce((t, x) => t + x, 0) / a.length, min: Math.min(...a), max: Math.max(...a) } : { avg: NaN, min: NaN, max: NaN }; };
+    const hs = rows.map(r => r.h).filter(isFinite).sort((a, b) => a - b), cut = Math.floor(hs.length * 0.05);
+    const near = l => { let b = null; for (const r of rows) if (isFinite(r.h) && (!b || Math.abs(r.l - l) < Math.abs(b.l - l))) b = r; return b ? b.h : NaN; };
+    const sec = [0.12, 0.5, 0.80].map(f => { const l = G.lTail + f * len; return { l, w: rec.wRight(l) - rec.wLeft(l), h: near(l) }; });
+    return { len, w: st(rows.map(r => r.w)), h: st(hs.slice(cut, hs.length - cut)), sec, rim: ((rec.opts && rec.opts.planeMode) || 'rim') !== 'custom' };
+  }
   function drawPlan() {
     const rec = S.rec, cv = $('cvPlan'), { ctx, w, h } = setupCanvas(cv);
     const g = rec.grid, pad = 26, G = rec.geom;
-    const sc = Math.min((w - 2 * pad) / (g.NL * g.cs), (h - 2 * pad) / (g.NW * g.cs));
+    const sc = Math.min((w - 2 * pad) / (g.NL * g.cs), (h - pad - 46) / (g.NW * g.cs));
     const ox = pad, oy = pad, px = g.cs * sc + 0.6;
     let maxD = 0; for (let c = 0; c < g.depth.length; c++) if (g.mask[c] && g.depth[c] > maxD) maxD = g.depth[c];
     const hp = hatch(ctx, '#263238');
@@ -47,7 +63,13 @@
     ctx.fillText('COMPUERTA', X(G.lTail), oy - 8); ctx.textAlign = 'right'; ctx.fillText('FRENTE (cabina)', X(G.lFront), oy - 8);
     ctx.textAlign = 'left'; ctx.fillText('Izquierda', X(G.lTail) + 4, Y(rec.wLeft(G.lTail)) + 12);
     ctx.fillText('Derecha', X(G.lTail) + 4, Y(rec.wRight(G.lTail)) - 4);
-    ctx.textAlign = 'center'; ctx.fillText(`Largo ${fmt(rec.summary.length)} m · profundidad máx. ${fmt(maxD)} m`, w / 2, h - 6); ctx.textAlign = 'left';
+    ctx.textAlign = 'center'; ctx.fillText(`profundidad máx. ${fmt(maxD)} m`, (X(G.lTail) + X(G.lFront)) / 2, oy - 8); ctx.textAlign = 'left';
+    // cotas medidas en el escaneo: ancho entre paredes en tres secciones y largo interior
+    const D = dims(rec);
+    for (const q of D.sec) arrowDim(ctx, X(q.l), Y(rec.wLeft(q.l)) + 1, X(q.l), Y(rec.wRight(q.l)) - 1, fmt(q.w) + ' m', 'v');
+    const yb = Math.max(Y(rec.wRight(G.lTail)), Y(rec.wRight(G.lFront))) + 13;
+    ctx.strokeStyle = '#1b2420'; ctx.lineWidth = 0.7; ctx.beginPath(); for (const l of [G.lTail, G.lFront]) { ctx.moveTo(X(l), Y(rec.wRight(l)) + 2); ctx.lineTo(X(l), yb + 4); } ctx.stroke();
+    arrowDim(ctx, X(G.lTail), yb, X(G.lFront), yb, `Largo ${fmt(D.len)} m`);
   }
   function sectionPlot(cv, xs, ys, xr, yr, fillLine, extra) {
     const { ctx, w, h } = setupCanvas(cv), pad = 28;
@@ -76,7 +98,10 @@
     const g = rec.grid, iw = Math.floor((G.wcc - g.gw0) / g.cs), top = [], bottom = [];
     for (let il = 0; il < g.NL; il++) { const c = il * g.NW + iw; if (!g.mask[c]) continue; const l = g.gl0 + (il + 0.5) * g.cs; top.push([l, g.top[c]]); bottom.push([l, g.bottom[c]]); }
     let maxH = 0; for (const y of ys) maxH = Math.max(maxH, y);
+    const DM = dims(rec), topAt = l => { let b = null; for (const q of top) if (!b || Math.abs(q[0] - l) < Math.abs(b[0] - l)) b = q; return b ? b[1] : 0; };
     sectionPlot($('cvLong'), xs, ys, [G.lTail - 0.3, G.lFront + 0.35], [-0.2, Math.min(maxH, 3) + 0.15], { top, bottom }, (ctx, X, Y) => {
+      for (const q of DM.sec) if (isFinite(q.h)) { const t = topAt(q.l); arrowDim(ctx, X(q.l), Y(t - q.h) - 1, X(q.l), Y(t) + 1, fmt(q.h) + ' m', 'v'); }
+      arrowDim(ctx, X(G.lTail), Y(-0.11), X(G.lFront), Y(-0.11), `Largo ${fmt(DM.len)} m`);
       ctx.fillStyle = '#c62828';
       rec.rim.L.forEach((l, i) => { ctx.globalAlpha = rec.rim.inliers.includes(i) ? 1 : 0.3; ctx.fillRect(X(l) - 2, Y(rec.rim.H[i]) - 2, 4, 4); });
       ctx.globalAlpha = 1;
@@ -95,7 +120,12 @@
     const g = rec.grid, il = Math.floor((lMid - g.gl0) / g.cs), top = [], bottom = [];
     for (let iw = 0; iw < g.NW; iw++) { const c = il * g.NW + iw; if (!g.mask[c]) continue; const wv = g.gw0 + (iw + 0.5) * g.cs; top.push([wv, g.top[c]]); bottom.push([wv, g.bottom[c]]); }
     let maxH = 0; for (const y of ys) maxH = Math.max(maxH, y);
-    sectionPlot($('cvCross'), xs, ys, [G.wMin - 0.35, G.wMax + 0.35], [-0.2, Math.min(maxH, 3) + 0.15], { top, bottom });
+    const q = dims(rec).sec[1], tc = top.length ? top[top.length >> 1][1] : 0;
+    sectionPlot($('cvCross'), xs, ys, [G.wMin - 0.35, G.wMax + 0.35], [-0.2, Math.min(maxH, 3) + 0.15], { top, bottom }, (ctx, X, Y) => {
+      const a = rec.wLeft(lMid), b = rec.wRight(lMid), wx = a + 0.72 * (b - a);
+      arrowDim(ctx, X(a) + 1, Y(tc * 0.45), X(b) - 1, Y(tc * 0.45), `Ancho ${fmt(q.w)} m`, 'up');
+      if (isFinite(q.h)) arrowDim(ctx, X(wx), Y(tc - q.h) - 1, X(wx), Y(tc) + 1, fmt(q.h) + ' m', 'v');
+    });
   }
   // ------------------------------------------------------------------ gráfico del volumen muerto
   let deadCurveCache = null;
@@ -111,8 +141,10 @@
     const ang = Math.atan2(y2 - y1, x2 - x1); ah(x2, y2, ang); ah(x1, y1, ang + Math.PI);
     ctx.font = '700 11.5px Segoe UI'; ctx.textAlign = 'center';
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-    if (side === 'v') { ctx.translate(mx + 12, my); ctx.rotate(-Math.PI / 2); ctx.fillText(text, 0, 0); }
-    else ctx.fillText(text, mx, my + (side === 'up' ? -5 : 14));
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round';      // halo blanco: la cota se lee sobre cualquier fondo
+    const put = (x, y) => { ctx.strokeText(text, x, y); ctx.fillText(text, x, y); };
+    if (side === 'v') { ctx.translate(mx + 12, my); ctx.rotate(-Math.PI / 2); put(0, 0); }
+    else put(mx, my + (side === 'up' ? -5 : 14));
     ctx.restore();
   }
   function drawDead() {
@@ -260,6 +292,6 @@
       ctx.fillStyle = '#111'; ctx.font = '700 11px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x, y - r - 3); ctx.textAlign = 'left';
     });
   }
-  return { setupCanvas, heatRGB, drawPlan, drawLong, drawCross, drawDead, renderCondition, drawCondition };
+  return { setupCanvas, heatRGB, dims, drawPlan, drawLong, drawCross, drawDead, renderCondition, drawCondition };
   };
 })(window);

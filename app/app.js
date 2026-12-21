@@ -1295,6 +1295,8 @@
     }
   }
   const tr = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+  /** Filas del informe con el ancho y el alto medidos en el escaneo (promedio, mínimo y máximo) */
+  const dimRows = u => (d => tr('Ancho interno medido: promedio (mín – máx)', `${fmt(d.w.avg)} m (${fmt(d.w.min)} – ${fmt(d.w.max)})`) + (isFinite(d.h.avg) ? tr((d.rim ? 'Alto interno medido' : 'Alto útil medido (piso a tope de llenado)') + ': promedio (mín – máx)', `${fmt(d.h.avg)} m (${fmt(d.h.min)} – ${fmt(d.h.max)})`) : ''))(G.dims(u));
   const RP_ZOOM = 0.72;         // acercamiento de los modelos 3D en el reporte
   const RP_BG = [1, 1, 1];      // fondo blanco para los modelos 3D del reporte impreso
   /** Secciones del reporte para un volco (deja ese volco seleccionado en pantalla mientras captura) */
@@ -1325,6 +1327,7 @@
           ${tr('Altura del material (centro)', fmt(F.height) + ' m · faltan ' + fmt(F.toRim * 100, 0) + ' cm al borde')}
           ${tr('Medición manual (flexómetro)', m ? fmt(m) + ' m³ · diferencia ' + sgnPct(d) : '—')}
           ${tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`)}
+          ${dimRows(u)}
           ${TEC || !custom ? tr('Tope de llenado', criterio(u.opts)) : ''}${TEC && u.opts.swapEnds ? tr('Frente y compuerta', extremos(u.opts)) : ''}${TEC && hayZonas ? tr('Zonas en planta', Z.text(u, true)) : ''}</table></div>` : ''}
         <div class="rp-box"><h3>Modelo 3D del volco (nube de puntos LiDAR)</h3>${imgVolco ? `<img class="rp-img" src="${imgVolco}">${topeNota}` : '—'}</div>
         <div class="rp-box"><h3>Modelo 3D con llenado asignado (${fmt(F.pct, 0)} % · ${fmt(F.volume)} m³)</h3>${imgFill ? `<img class="rp-img" src="${imgFill}">${topeNota}` : '—'}</div>
@@ -1431,6 +1434,7 @@
           tr('Medición manual (flexómetro)', f.volManual ? fmt(f.volManual) + ' m³' + (f.largo ? ` (${fmt(f.largo)} × ${fmt(f.ancho)} × ${fmt(f.alto)} m)` : '') : '—') +
           tr('Diferencia capacidad LiDAR vs. manual', d == null ? '—' : sgnPct(d)) +
           tr('Largo / ancho / prof. centro', `${fmt(s.length)} / ${fmt(s.widthMid)} / ${fmt(s.depthCenter)} m`) +
+          (us.length === 1 ? dimRows(us[0]) : '') +
           (S.rpTec || us[0].opts.planeMode !== 'custom' ? tr('Tope de llenado', criterio(us[0].opts)) : '') + (S.rpTec && us[0].opts.swapEnds ? tr('Frente y compuerta', extremos(us[0].opts)) : '') + (S.rpTec && Z.applied(us[0]).length ? tr('Zonas en planta', Z.text(us[0], true)) : '')}
           ${S.prev && S.prev.volume ? tr('Capacidad vs. cubicación anterior', sgnPct((s.volume - S.prev.volume) / S.prev.volume * 100) + ` (${fmtDate(S.prev.form.fecha || S.prev.createdAt)})`) : ''}</table>
           ${us.map((u, i) => u.recalc ? `<div class="rp-note rp-aviso">⚠ ${esc(recalcTxt(u, tm ? UNAME[i] + ': ' : ''))}</div>` : '').join('')}</div>
