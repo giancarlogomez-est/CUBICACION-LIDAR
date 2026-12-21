@@ -217,3 +217,17 @@ La planta y los dos cortes (en pantalla y en los dos PDF) llevan cotas sacadas d
 medidas nominales: **largo** interior, **ancho** entre paredes en tres secciones (cerca de la compuerta, mitad
 y cerca del frente) y **alto** del piso al tope de llenado en esas mismas secciones. La tabla del informe trae
 además el ancho y el alto promedio con su mínimo y máximo.
+
+## Reporte final en 3 hojas, consecutivo y precisión (v2.25)
+
+- **Reporte final / PDF** (un volco): hoja 1 con el volumen certificado, los datos del vehículo, el modelo 3D con
+  el llenado, la foto y las firmas; hoja 2 con planta, cortes y volumen muerto; hoja 3 con caja rectangular vs.
+  volumen real, estado del volco (el 3D de golpes solo si hay golpes) y tabla de aforo. La tractomula y el
+  informe técnico conservan la distribución anterior.
+- **Consecutivo**: `PLACA-AAAAMMDD-NN` (NN = número de cubicación de esa placa en ese día). Se fija al guardar y
+  sale en el encabezado y en el pie de cada hoja, junto a "Hoja n de N".
+- **Capacidad de carga (tarjeta)**: campo opcional, tal como aparece en la licencia de tránsito. Solo informativo.
+- Se quitaron de la pantalla y del informe el material y el peso estimado.
+- **Precisión**: solo en pantalla (detalle del resultado e indicadores del historial), nunca en el impreso. Es el
+  promedio de las diferencias LiDAR vs. medición manual de las cubicaciones que tienen medida manual. El impreso
+  del reporte final tampoco lleva la línea "Diferencia capacidad LiDAR vs. manual".

@@ -173,7 +173,7 @@
       tipo: rec.tipo || 'volqueta', units: us, scanIds: units(rec).map(u => u.scan.id),
       volume: s.volume, fillPct: rec.fill ? rec.fill.pct : 100, finalVolume: rec.fill ? rec.fill.volume : s.volume,
       fillHeight: rec.fill ? rec.fill.height : s.depthCenter, box: s.breakdown.boxVolume, dead: s.breakdown.dead, length: s.length, width: s.widthMid, depth: s.meanDepth,
-      rating: rec.condition.rating, dents: rec.condition.totalDents, condPct: rec.condition.pctOver, thumb: rec.thumb,
+      rating: rec.condition.rating, dents: rec.condition.totalDents, condPct: rec.condition.pctOver, thumb: rec.thumb, consec: rec.consec || null,
       excluded: units(rec).reduce((t, u) => t + (u.summary.excludedVolume || 0), 0) };
   }
 

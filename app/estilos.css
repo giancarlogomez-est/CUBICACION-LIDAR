@@ -223,6 +223,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .rp-box td { padding: 2px 3px; border-bottom: 1px solid #e3e3e3; }
   .rp-box td:last-child { text-align: right; }
   .rp-vol { font-size: 30px; font-weight: 800; }
+  .rp-vol1 { font-size: 42px; line-height: 1.1; }
+  .rp-consec { font-size: 13px; color: #000; }
   .rp-final { border: 2px solid var(--ocre); }
   .rp-sub { font-size: 11px; color: #7a5520; margin-bottom: 4px; }
   .rp-img { background: #fff; }
